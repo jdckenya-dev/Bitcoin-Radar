@@ -87,10 +87,31 @@ canvas#spark{width:100%;height:150px;display:block;margin-top:10px;touch-action:
 .tile[data-go],.evt li[data-go]{cursor:pointer}
 .dgrid .tile:last-child:nth-child(odd){grid-column:1/-1}
 nav{display:flex;border-top:1px solid var(--line);background:var(--panel);padding-bottom:env(safe-area-inset-bottom,0)}
-nav button{flex:1;background:none;border:0;color:var(--mut);padding:12px 0;font-size:13px;font-weight:600}
+nav button{flex:1;background:none;border:0;color:var(--mut);padding:12px 0;font-size:12px;font-weight:600}
 nav button.on{color:var(--acc)}
 .warn{font-size:11px;color:var(--mut);margin:6px 12px}
 #status{font-size:11px;color:var(--mut)}
+.lbl{font-size:12px;color:var(--mut);margin:12px 0 4px}
+.chips.in{padding:2px 0}
+.chips.wrap{flex-wrap:wrap;overflow:visible}
+.chip.dis{border-style:dashed;opacity:.75}
+.chk{display:flex;gap:10px;align-items:center;margin-top:12px;font-size:14px}
+.chk input{width:20px;height:20px;accent-color:#f7931a;flex:0 0 auto}
+.field{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:13px}
+.field label{display:flex;align-items:center;gap:8px}
+input.num{width:80px;background:#0e141b;border:1px solid var(--line);color:var(--fg);border-radius:6px;padding:7px 8px;font-size:14px}
+.runbtn{background:var(--acc);color:#0b0f14;border:0;border-radius:8px;padding:11px 18px;font-size:15px;font-weight:700}
+.runbtn:disabled{opacity:.5}
+table.t{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;margin-top:6px}
+table.t th{color:var(--mut);font-weight:600;text-align:right;padding:5px 6px;white-space:nowrap}
+table.t td{text-align:right;padding:6px;border-top:1px solid var(--line);white-space:nowrap}
+table.t th:first-child,table.t td:first-child{text-align:left}
+table.t tr.cur td{background:#161e28}
+.tscroll{overflow-x:auto}
+table.t th,table.t td{padding-left:5px;padding-right:5px}
+canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
+.verdict{margin-top:10px;font-size:13px;line-height:1.45}
+.warnbox{margin-top:10px;font-size:12px;color:var(--acc)}
 </style>
 </head>
 <body class="dash">
@@ -179,6 +200,26 @@ nav button.on{color:var(--acc)}
     <p class="warn">Rule-based signals from indicators, not financial advice. Backtest and size your risk before trading.</p>
   </section>
 
+  <section class="tab" id="t-bt">
+    <div class="card">
+      <b>Backtest</b>
+      <div class="sub">Replays your signal rules on past candles to show what they would have done. Past results do not promise future results.</div>
+      <div class="lbl">Timeframe</div><div class="chips in" id="btTf"></div>
+      <div class="lbl">History to test</div><div class="chips in" id="btCnt"></div><div class="sub" id="btSpan"></div>
+      <div class="lbl">What counts (same ticks as the Signals tab)</div>
+      <div class="chips in wrap" id="btFac"></div>
+      <div class="sub">Dashed ones have no free price history (funding, ETF flows, USDT.D, Fear &amp; Greed), so the backtest ignores them.</div>
+      <div class="thr"><span>Signal needs ±</span><button class="chip" id="btThrM">−</button><b id="btThrV">4</b><button class="chip" id="btThrP">+</button><span>points</span></div>
+      <div class="sub" id="btUse"></div>
+      <div class="lbl">Take profit</div><div class="chips in wrap" id="btTp"></div>
+      <label class="chk"><input type="checkbox" id="btWait"><span>Also exit when the signal changes to WAIT</span></label>
+      <div class="field"><label>Costs per side % <input class="num" id="btCost" type="number" step="0.005" min="0" inputmode="decimal"></label><label>Risk per trade % <input class="num" id="btRisk" type="number" step="0.25" min="0.1" inputmode="decimal"></label></div>
+      <div class="sub" style="margin-top:6px">Costs are exchange fee plus slippage on each entry and exit (a Bybit taker fee is about 0.055%).</div>
+      <div class="row" style="margin-top:14px;gap:12px"><button class="runbtn" id="btRun">Run backtest</button><span class="sub" id="btStat"></span></div>
+    </div>
+    <div id="btOut"></div>
+  </section>
+
   <section class="tab" id="t-liq">
     <div class="card">
       <b>Estimated liquidation map</b>
@@ -210,6 +251,7 @@ nav button.on{color:var(--acc)}
   <button data-t="dash" class="on">Dashboard</button>
   <button data-t="chart">Chart</button>
   <button data-t="sig">Signals</button>
+  <button data-t="bt">Backtest</button>
   <button data-t="liq">Liquidity</button>
   <button data-t="news">News</button>
 </nav>
@@ -470,30 +512,32 @@ function adx(cs, n=14){
   }
   return {adx:out, pdi, mdi};
 }
-function compute(){
-  const cs = S.candles, c = cs.map(x => x.close), I = {};
+function calcIndicators(cs){
+  const c = cs.map(x => x.close), I = {};
   I.ma20 = sma(c, 20); I.ma50 = sma(c, 50); I.ma200 = sma(c, 200);
   I.bb = bollinger(c); I.rsi = rsi(c); I.stoch = stochRsi(I.rsi); I.atr = atr(cs, 14); I.st = supertrend(cs); I.adx = adx(cs);
   I.volma = sma(cs.map(x => x.vol), 20);
   const e12 = emaR(c,12), e26 = emaR(c,26), ml = e12.map((x,i) => x - e26[i]), sg = emaR(ml,9);
   I.macd = {line:maskN(ml,26), sig:maskN(sg,35), hist:ml.map((x,i) => i < 34 ? null : x - sg[i])};
   let cum = 0; I.cvd = cs.map(x => (cum += 2*x.tb - x.vol));
-  S.I = I; computeFib();
+  return I;
 }
-function computeFib(){
-  const cs = S.candles, n = cs.length, look = Math.min(150, n);
-  if (n < 30){ S.fib = null; return; }
+function compute(){ S.I = calcIndicators(S.candles); computeFib(); }
+function fibAt(cs, atrA, end){
+  const n = end+1, look = Math.min(150, n);
+  if (n < 30) return null;
   let hi = -Infinity, lo = Infinity, hiI = 0, loI = 0;
   for (let i = n-look; i < n; i++){
     if (cs[i].high > hi){ hi = cs[i].high; hiI = i; }
     if (cs[i].low < lo){ lo = cs[i].low; loI = i; }
   }
   const range = hi - lo, up = loI < hiI;
-  if (range < 2*(S.I.atr[n-1] || 0)){ S.fib = null; return; }
+  if (range < 2*(atrA[end] || 0)) return null;
   const at = r => up ? hi - range*r : lo + range*r;
   const ex = r => up ? hi + range*(r-1) : lo - range*(r-1);
-  S.fib = {up, hi, lo, levels:[0,0.236,0.382,0.5,0.618,0.786,1].map(r => ({r, price:at(r)})), ext:[1.272,1.618].map(r => ({r, price:ex(r)}))};
+  return {up, hi, lo, levels:[0,0.236,0.382,0.5,0.618,0.786,1].map(r => ({r, price:at(r)})), ext:[1.272,1.618].map(r => ({r, price:ex(r)}))};
 }
+function computeFib(){ S.fib = fibAt(S.candles, S.I.atr, S.candles.length-1); }
 
 /* ---------- chart engine (own canvas code, no libraries) ---------- */
 const PANES = [];
@@ -785,8 +829,9 @@ function buildPanes(){
 }
 
 /* ---------- signals ---------- */
-function evalFactors(){
-  const I = S.I, cs = S.candles, n = cs.length, i = n-2, px = cs[i].close, out = [];
+function evalFactors(ctx){
+  const C = ctx || {cs:S.candles, I:S.I, i:S.candles.length-2, fib:S.fib, htf:S.htf, funding:S.funding, glob:S.glob, etf:S.etf, fg:S.fg};
+  const I = C.I, cs = C.cs, i = C.i, px = cs[i].close, out = [];
   const add = (id, pts, txt) => out.push({id, pts, txt});
   const m20 = I.ma20[i], m50 = I.ma50[i], m200 = I.ma200[i];
   if (m50 != null){
@@ -795,7 +840,7 @@ function evalFactors(){
     else add("ma", 0, "Price tangled around MA 50");
   } else add("ma", null, "Not enough data");
   if (m200 != null) add("reg", m50 > m200 ? 1 : -1, m50 > m200 ? "MA 50 above MA 200 (bull regime)" : "MA 50 below MA 200 (bear regime)"); else add("reg", null, "Not enough data");
-  if (S.htf) add("htf", S.htf.dir, S.htf.dir > 0 ? `${S.htf.tf} trend up (above a rising MA 50)` : S.htf.dir < 0 ? `${S.htf.tf} trend down (below a falling MA 50)` : `${S.htf.tf} trend flat`);
+  if (C.htf) add("htf", C.htf.dir, C.htf.dir > 0 ? `${C.htf.tf} trend up (above a rising MA 50)` : C.htf.dir < 0 ? `${C.htf.tf} trend down (below a falling MA 50)` : `${C.htf.tf} trend flat`);
   else add("htf", null, "No higher timeframe data");
   const d = I.st.dir[i]; add("st", d === 1 ? 2 : d === -1 ? -2 : 0, d === 1 ? "Supertrend is long" : d === -1 ? "Supertrend is short" : "Supertrend warming up");
   const A = I.adx.adx[i], P = I.adx.pdi[i], M = I.adx.mdi[i];
@@ -828,44 +873,55 @@ function evalFactors(){
   else if (cv > 0 && pv < 0) add("cvd", 1, "Bullish divergence: price down, buying up");
   else if (cv < 0 && pv > 0) add("cvd", -1, "Bearish divergence: price up, selling up");
   else add("cvd", 0, "CVD flat");
-  const F = S.fib, fa = I.atr[i];
+  const F = C.fib, fa = I.atr[i];
   if (F && fa){
     const tol = 0.4*fa, near = F.levels.find(l => [0.382,0.5,0.618,0.786].includes(l.r) && Math.abs(px - l.price) <= tol), ext = F.ext.find(l => Math.abs(px - l.price) <= tol);
     if (near){ const w = near.r === 0.618 ? 2 : 1, p = F.up ? w : -w; add("fib", p, F.up ? `At Fib ${near.r} support (${fmt(near.price,0)}) in a pullback` : `At Fib ${near.r} resistance (${fmt(near.price,0)}) in a bounce`); }
     else if (ext) add("fib", F.up ? -1 : 1, `At Fib ${ext.r} extension (${fmt(ext.price,0)}), take-profit zone`);
     else add("fib", 0, `Swing ${fmt(F.lo,0)} to ${fmt(F.hi,0)}, no key level nearby`);
   } else add("fib", null, "No clear swing");
-  if (S.funding != null) add("fund", S.funding > 0.05 ? -1 : S.funding < -0.01 ? 1 : 0, `Funding ${S.funding.toFixed(3)}% ${S.funding > 0.05 ? "crowded longs" : S.funding < -0.01 ? "crowded shorts" : "balanced"}`); else add("fund", null, "No funding data");
-  if (S.glob && S.glob.usdtChg != null){
-    const c = S.glob.usdtChg, d = S.glob.usdtDom.toFixed(2) + "%";
+  if (C.funding != null) add("fund", C.funding > 0.05 ? -1 : C.funding < -0.01 ? 1 : 0, `Funding ${C.funding.toFixed(3)}% ${C.funding > 0.05 ? "crowded longs" : C.funding < -0.01 ? "crowded shorts" : "balanced"}`); else add("fund", null, "No funding data");
+  if (C.glob && C.glob.usdtChg != null){
+    const c = C.glob.usdtChg, d = C.glob.usdtDom.toFixed(2) + "%";
     if (c <= -0.10) add("usdt", 1, `USDT.D ${d}, down ${Math.abs(c).toFixed(2)} pp in 24h (money leaving stablecoins, bullish)`);
     else if (c >= 0.10) add("usdt", -1, `USDT.D ${d}, up ${c.toFixed(2)} pp in 24h (money moving into stablecoins, bearish)`);
     else add("usdt", 0, `USDT.D ${d}, ${c >= 0 ? "+" : "-"}${Math.abs(c).toFixed(2)} pp in 24h, flat`);
   } else add("usdt", null, "No USDT.D data");
-  if (S.etf){
+  if (C.etf){
     const m = x => (x >= 0 ? "+" : "-") + "$" + fmt(Math.abs(x)/1e6, 0) + "M";
-    add("etf", S.etf.d3 > 250e6 && S.etf.d1 > 0 ? 1 : S.etf.d3 < -250e6 && S.etf.d1 < 0 ? -1 : 0, `US spot ETFs ${S.etf.date}: ${m(S.etf.d1)}, 3-day ${m(S.etf.d3)}`);
+    add("etf", C.etf.d3 > 250e6 && C.etf.d1 > 0 ? 1 : C.etf.d3 < -250e6 && C.etf.d1 < 0 ? -1 : 0, `US spot ETFs ${C.etf.date}: ${m(C.etf.d1)}, 3-day ${m(C.etf.d3)}`);
   } else add("etf", null, "ETF data not loaded");
-  if (S.fg != null) add("fg", S.fg <= 20 ? 1 : S.fg >= 80 ? -1 : 0, `Fear & Greed ${S.fg}${S.fg <= 20 ? ", extreme fear (contrarian long)" : S.fg >= 80 ? ", extreme greed (contrarian short)" : ""}`); else add("fg", null, "No sentiment data");
+  if (C.fg != null) add("fg", C.fg <= 20 ? 1 : C.fg >= 80 ? -1 : 0, `Fear & Greed ${C.fg}${C.fg <= 20 ? ", extreme fear (contrarian long)" : C.fg >= 80 ? ", extreme greed (contrarian short)" : ""}`); else add("fg", null, "No sentiment data");
   return out;
 }
 function computeSignal(){ computeSignalCore(); renderDash(); }
+function scoreFrom(F){
+  let sc = 0, max = 0;
+  F.forEach(f => { if (S.sel[f.id] && f.pts != null){ sc += f.pts; max += FDEF[f.id].w; } });
+  return {sc, max};
+}
+function levelsFor(long, e, a, fib){
+  const fl = fib ? [...fib.levels, ...fib.ext].map(l => l.price) : [];
+  const ahead = fl.filter(p => { const d = long ? p - e : e - p; return d >= 1.2*a && d <= 5*a; }).sort((x, y) => long ? x - y : y - x);
+  const guard = fl.filter(p => { const d = long ? e - p : p - e; return d >= 0.8*a && d <= 2.5*a; }).sort((x, y) => long ? y - x : x - y);
+  const sl = guard.length ? (long ? guard[0] - 0.2*a : guard[0] + 0.2*a) : (long ? e - 1.5*a : e + 1.5*a);
+  const t1 = ahead[0] ?? (long ? e + 2*a : e - 2*a);
+  /* Target 2 must always lie beyond Target 1 */
+  const t2raw = ahead[1] ?? (long ? e + 3.5*a : e - 3.5*a);
+  const t2 = long ? Math.max(t2raw, t1 + 1.5*a) : Math.min(t2raw, t1 - 1.5*a);
+  return {sl, t1, t2};
+}
 function computeSignalCore(){
   if (S.candles.length < 210 || !S.I.ma50) return;
   const F = evalFactors(); S.factors = F; const n = S.candles.length, i = n-2, I = S.I;
-  let sc = 0, max = 0;
-  F.forEach(f => { if (S.sel[f.id] && f.pts != null){ sc += f.pts; max += FDEF[f.id].w; } });
+  const {sc, max} = scoreFrom(F);
   const dirTxt = sc >= S.thr ? "BUY" : sc <= -S.thr ? "SELL" : "WAIT";
   const el = $("sig-main"); el.textContent = dirTxt; el.className = "big " + (dirTxt === "BUY" ? "buy" : dirTxt === "SELL" ? "sell" : "neu");
   $("sig-tf").textContent = `Timeframe ${S.tf}, last closed candle`;
   $("sig-score").textContent = `Score ${sc > 0 ? "+" : ""}${sc} of ±${max} possible · needs ±${S.thr}`;
   $("thrV").textContent = S.thr;
   const a = I.atr[i], long = sc >= 0, e = S.candles[n-1].close;
-  const fl = S.fib ? [...S.fib.levels, ...S.fib.ext].map(l => l.price) : [];
-  const ahead = fl.filter(p => { const d = long ? p - e : e - p; return d >= 1.2*a && d <= 5*a; }).sort((x, y) => long ? x - y : y - x);
-  const guard = fl.filter(p => { const d = long ? e - p : p - e; return d >= 0.8*a && d <= 2.5*a; }).sort((x, y) => long ? y - x : x - y);
-  const sl = guard.length ? (long ? guard[0] - 0.2*a : guard[0] + 0.2*a) : (long ? e - 1.5*a : e + 1.5*a);
-  const t1 = ahead[0] ?? (long ? e + 2*a : e - 2*a), t2 = ahead[1] ?? (long ? e + 3.5*a : e - 3.5*a);
+  const {sl, t1, t2} = levelsFor(long, e, a, S.fib);
   $("s-entry").textContent = fmt(e, 0); $("s-sl").textContent = fmt(sl, 0); $("s-t1").textContent = fmt(t1, 0); $("s-t2").textContent = fmt(t2, 0);
   $("s-rr").textContent = "1 : " + (Math.abs(t1-e)/Math.abs(e-sl)).toFixed(1) + " / " + (Math.abs(t2-e)/Math.abs(e-sl)).toFixed(1); $("s-atr").textContent = fmt(a, 0);
   S.sig = {dir:dirTxt, sc, tf:S.tf, entry:e, sl, t1, t2};
@@ -1003,8 +1059,14 @@ function notifySignal(s){
   const title = `${s.dir} signal · BTC ${s.tf}`, body = `Entry ${fmt(s.entry,0)} · Stop ${fmt(s.sl,0)} · Targets ${fmt(s.t1,0)} / ${fmt(s.t2,0)} · Score ${s.sc > 0 ? "+" : ""}${s.sc}`;
   toast(title + "\n" + body); showNote(title, body, "sig-" + s.tf);
 }
+function notifyExit(s, before){
+  const title = `Exit hint · BTC ${s.tf}: ${before} → WAIT`;
+  const body = `The ${before} signal has weakened (score ${s.sc > 0 ? "+" : ""}${s.sc}, needs ±${S.thr}). Consider closing or tightening your stop. Price ${fmt(s.entry,0)}.`;
+  toast(title + "\n" + body); showNote(title, body, "exit-" + s.tf);
+}
 function checkAlert(before){
-  const s = S.sig; if (!s || before == null || s.dir === before || s.dir === "WAIT") return;
+  const s = S.sig; if (!s || before == null || s.dir === before) return;
+  if (s.dir === "WAIT"){ if (before === "BUY" || before === "SELL") notifyExit(s, before); return; }
   notifySignal(s);
 }
 function alertUI(){
@@ -1019,13 +1081,267 @@ async function toggleAlerts(){
   if (perm === "default"){ try { perm = await Notification.requestPermission(); } catch(e){} }
   if (perm !== "granted"){ st.textContent = "Notifications are blocked. Allow them for this app in your phone or browser settings, then try again."; return; }
   A.on = true; store.set("btc_alert", true); alertUI();
-  st.textContent = "Alerts are on for the " + S.tf + " timeframe. You get a notification when a candle closes and the signal changes to BUY or SELL.";
+  st.textContent = "Alerts are on for the " + S.tf + " timeframe. You get a notification when a candle closes and the signal changes to BUY or SELL, plus an exit hint when a BUY or SELL falls back to WAIT.";
 }
 async function applyWake(){
   try {
     if (A.lock){ await A.lock.release(); A.lock = null; }
     if (A.wake && "wakeLock" in navigator && document.visibilityState === "visible") A.lock = await navigator.wakeLock.request("screen");
   } catch(e){}
+}
+
+
+/* ---------- backtest ---------- */
+const BT_TESTABLE = ["ma","reg","htf","st","adx","macd","rsi","stoch","bb","vol","cvd","fib"];
+const HTFSEC = Object.assign({"1M":2629800}, TFSEC);
+const BT_CNT = [1000, 2000, 5000, 10000];
+const BT_TP = [["T1","Target 1"],["T2","Target 2"],["split","Half at T1, rest at T2"]];
+const BT = Object.assign({tf:S.tf, cnt:2000, tp:"split", wait:false, cost:0.075, risk:1}, store.get("btc_bt", {}));
+if (!TFS.includes(BT.tf)) BT.tf = "1h";
+if (!BT_CNT.includes(BT.cnt)) BT.cnt = 2000;
+if (!BT_TP.some(x => x[0] === BT.tp)) BT.tp = "split";
+BT.wait = !!BT.wait; BT.cost = Number.isFinite(+BT.cost) && +BT.cost >= 0 ? +BT.cost : 0.075; BT.risk = Number.isFinite(+BT.risk) && +BT.risk > 0 ? +BT.risk : 1;
+BT.cache = null; BT.res = null; BT.busy = false;
+const BT_SHORT = {stop:"Stop", target:"Target", be:"Breakeven", wait:"WAIT", rev:"Reversal", end:"End"};
+const BT_WHY = {stop:"Stop hit", target:"Target hit", be:"Breakeven stop after Target 1", wait:"Signal went to WAIT", rev:"Opposite signal", end:"Data ended"};
+
+const parseKH = d => d.map(k => ({time:Math.floor(k[0]/1000), open:+k[1], high:+k[2], low:+k[3], close:+k[4], vol:+k[5], tb:+k[9], closeMs:+k[6]}));
+async function fetchHist(tf, want, onProg){
+  let all = [], end = null;
+  while (all.length < want){
+    const lim = Math.min(1000, want - all.length);
+    const q = `symbol=${SYM}&interval=${tf}&limit=${lim}` + (end ? `&endTime=${end}` : "");
+    const d = await jget([`https://api.binance.com/api/v3/klines?${q}`, `https://data-api.binance.vision/api/v3/klines?${q}`]);
+    if (!d.length) break;
+    all = parseKH(d).concat(all); end = d[0][0] - 1;
+    if (onProg) onProg(all.length, want);
+    if (d.length < lim) break;
+  }
+  return all;
+}
+function htfDirs(hc){
+  const c = hc.map(x => x.close), m = sma(c, 50);
+  return hc.map((x, j) => { const ma = m[j], pv = m[j-5]; if (ma == null || pv == null) return null; return c[j] > ma && ma > pv ? 1 : c[j] < ma && ma < pv ? -1 : 0; });
+}
+/* signal at the close of every candle, using only data up to that candle */
+function btSignals(cs, I, hc, hdir, tf, st){
+  const sigs = new Array(cs.length).fill(null), htfName = HTFMAP[tf]; let h = -1;
+  for (let j = st-1; j < cs.length; j++){
+    const closeMs = (cs[j].time + TFSEC[tf])*1000 - 1;
+    while (h+1 < hc.length && hc[h+1].closeMs <= closeMs) h++;
+    const hd = h >= 0 ? hdir[h] : null, fib = fibAt(cs, I.atr, j);
+    const ctx = {cs, I, i:j, fib, htf: hd == null ? null : {tf:htfName, dir:hd}, funding:null, glob:null, etf:null, fg:null};
+    const {sc} = scoreFrom(evalFactors(ctx));
+    const dir = sc >= S.thr ? "BUY" : sc <= -S.thr ? "SELL" : "WAIT", sg = {dir, sc};
+    if (dir !== "WAIT"){ const a = I.atr[j], e = cs[j].close; Object.assign(sg, levelsFor(dir === "BUY", e, a, fib), {a, e}); }
+    sigs[j] = sg;
+  }
+  return sigs;
+}
+/* trade simulation. A signal seen at the close of candle j is acted on at the open of candle j+1.
+   Inside one candle the stop is checked before targets (worst case). */
+function btSim(cs, sigs, st, o){
+  const n = cs.length, cost = o.cost/100, trades = [];
+  let pos = null, pend = null, prev = sigs[st-1] ? sigs[st-1].dir : "WAIT";
+  const finish = (px, j, why) => {
+    const legs = pos.legs.concat({f:pos.rem, x:px});
+    let g = 0, c = pos.e*cost, fx = 0, f = 0;
+    for (const l of legs){ g += l.f*(l.x - pos.e)*pos.d; c += l.f*l.x*cost; fx += l.f*l.x; f += l.f; }
+    trades.push({d:pos.d, j0:pos.j0, j1:j, pin:pos.e, pout:fx/f, R:(g - c)/pos.risk, why, t1:pos.t1hit});
+    pos = null;
+  };
+  for (let j = st; j < n; j++){
+    const c = cs[j];
+    if (pend){
+      if (pos && pend.exit) finish(c.open, j, pend.why);
+      if (pend.open && !pos){
+        const sg = pend.sig, d = sg.dir === "BUY" ? 1 : -1, e = c.open, risk = (e - sg.sl)*d;
+        if (risk >= 0.25*sg.a) pos = {d, sdir:sg.dir, e, sl:sg.sl, t1:sg.t1, t2:sg.t2, risk, rem:1, legs:[], j0:j, t1hit:false};
+      }
+      pend = null;
+    }
+    if (pos){
+      const d = pos.d;
+      if (d > 0 ? c.low <= pos.sl : c.high >= pos.sl){
+        finish(d > 0 ? Math.min(pos.sl, c.open) : Math.max(pos.sl, c.open), j, pos.t1hit ? "be" : "stop");
+      } else {
+        const hit = px => d > 0 ? c.high >= px : c.low <= px;
+        if (o.tp === "T1"){ if (hit(pos.t1)) finish(pos.t1, j, "target"); }
+        else if (o.tp === "T2"){ if (hit(pos.t2)) finish(pos.t2, j, "target"); }
+        else {
+          if (!pos.t1hit && hit(pos.t1)){ pos.legs.push({f:0.5, x:pos.t1}); pos.rem = 0.5; pos.t1hit = true; pos.sl = pos.e; }
+          if (pos.t1hit && hit(pos.t2)) finish(pos.t2, j, "target");
+        }
+      }
+    }
+    const sg = sigs[j];
+    if (pos){
+      if (sg.dir !== "WAIT" && sg.dir !== pos.sdir) pend = {exit:true, why:"rev", open:true, sig:sg};
+      else if (sg.dir === "WAIT" && o.exitWait) pend = {exit:true, why:"wait"};
+    } else if (sg.dir !== "WAIT" && sg.dir !== prev) pend = {open:true, sig:sg};
+    prev = sg.dir;
+  }
+  if (pos) finish(cs[n-1].close, n-1, "end");
+  return trades;
+}
+function btStats(tr, riskPct){
+  let eq = 1, peak = 1, dd = 0, w = 0, sw = 0, sl = 0, nl = 0, tot = 0;
+  const curve = [];
+  for (const t of tr){
+    tot += t.R; if (t.R > 0){ w++; sw += t.R; } else { nl++; sl += t.R; }
+    eq *= Math.max(0.0001, 1 + riskPct/100*t.R); peak = Math.max(peak, eq); dd = Math.max(dd, 1 - eq/peak); curve.push({j:t.j1, eq});
+  }
+  return {n:tr.length, w, wr:tr.length ? w/tr.length : 0, avgR:tr.length ? tot/tr.length : 0, tot, pf: sl < 0 ? sw/-sl : (sw > 0 ? Infinity : 0), avgW:w ? sw/w : 0, avgL:nl ? sl/nl : 0, ret:eq - 1, dd, eq, curve};
+}
+const btSet = t => { $("btStat").textContent = t; };
+const btPct = (x, d=1) => (x >= 0 ? "+" : "") + (x*100).toFixed(d) + "%";
+const rS = x => (x >= 0 ? "+" : "") + x.toFixed(2) + "R";
+const pfS = x => x === Infinity ? "∞" : x.toFixed(2);
+const sgn = x => x > 0 ? "buy" : x < 0 ? "sell" : "neu";
+const btDate = (t, tf) => { const d = new Date(t*1000), day = MON[d.getMonth()] + " " + d.getDate(); return TFSEC[tf] >= 86400 ? day + " " + d.getFullYear() : day + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()); };
+function btHuman(sec){
+  const d = sec/86400;
+  if (d < 2) return Math.round(sec/3600) + " hours";
+  if (d < 90) return Math.round(d) + " days";
+  if (d < 730) return (d/30.44).toFixed(1).replace(/\.0$/, "") + " months";
+  return (d/365.25).toFixed(1).replace(/\.0$/, "") + " years";
+}
+const btMaxScore = () => FACTORS.filter(f => S.sel[f.id] && BT_TESTABLE.includes(f.id)).reduce((a, f) => a + f.w, 0);
+
+async function runBT(){
+  if (BT.busy) return;
+  BT.busy = true; $("btRun").disabled = true; btSet("Loading history…");
+  try {
+    const key = BT.tf + "|" + BT.cnt;
+    if (!BT.cache || BT.cache.key !== key || Date.now() - BT.cache.ts > 600000){
+      const cs = await fetchHist(BT.tf, BT.cnt + 230, (a, b) => btSet(`Loading history… ${a} / ${b}`));
+      if (cs.length && cs[cs.length-1].closeMs > Date.now()) cs.pop();
+      const htf = HTFMAP[BT.tf]; let hc = [];
+      if (htf){
+        btSet("Loading higher timeframe…");
+        try { hc = await fetchHist(htf, Math.ceil((cs.length + 10)*TFSEC[BT.tf]/HTFSEC[htf]) + 60); } catch(e){ hc = []; }
+      }
+      BT.cache = {key, ts:Date.now(), cs, hc, I:calcIndicators(cs), hdir:htfDirs(hc)};
+    }
+    const {cs, hc, I, hdir} = BT.cache, st = 210, n = cs.length;
+    if (n < st + 50){ btSet("Not enough history for this timeframe."); $("btOut").innerHTML = ""; BT.res = null; return; }
+    btSet("Testing…"); await new Promise(r => setTimeout(r, 30));
+    const sigs = btSignals(cs, I, hc, hdir, BT.tf, st), base = {tp:BT.tp, cost:BT.cost};
+    const A = btSim(cs, sigs, st, {...base, exitWait:BT.wait}), B = btSim(cs, sigs, st, {...base, exitWait:!BT.wait});
+    const bound = st + Math.floor(0.7*(n - st));
+    BT.res = {p:{tf:BT.tf, tp:BT.tp, wait:BT.wait, cost:BT.cost, risk:BT.risk, thr:S.thr, sel:{...S.sel}, max:btMaxScore()}, cs, st, tr:A,
+      sAll:btStats(A, BT.risk), sAlt:btStats(B, BT.risk), sFirst:btStats(A.filter(t => t.j0 < bound), BT.risk), sLast:btStats(A.filter(t => t.j0 >= bound), BT.risk),
+      bh:cs[n-1].close/cs[st].open - 1, bound};
+    btSet(""); renderBT();
+  } catch(e){
+    btSet("Could not load history (check connection)."); console.error(e);
+  } finally { BT.busy = false; $("btRun").disabled = false; }
+}
+function renderBT(){
+  const r = BT.res, out = $("btOut"); if (!r){ out.innerHTML = ""; return; }
+  const s = r.sAll, p = r.p, cs = r.cs, n = cs.length, tpName = BT_TP.find(x => x[0] === p.tp)[1];
+  const skipped = FACTORS.filter(f => p.sel[f.id] && !BT_TESTABLE.includes(f.id)).map(f => f.name);
+  let verdict;
+  if (p.max < p.thr) verdict = `No trades were possible: the ticked checks give at most ±${p.max} points but a signal needs ±${p.thr}. Lower the threshold or tick more checks.`;
+  else if (s.n < 30) verdict = `Only ${s.n} trades. That is too few to say anything reliable, so test a longer history or a lower timeframe.`;
+  else if (s.avgR > 0 && s.pf >= 1.2) verdict = `Positive after costs on this sample. Check that the last 30% below is also positive before trusting it, because rules tuned on past data often fade.`;
+  else verdict = `Not clearly profitable after costs on this sample. Try other checks, a different threshold or timeframe, and compare the exit options below.`;
+  const row = (name, x, cur) => `<tr${cur ? ' class="cur"' : ""}><td>${name}</td><td>${x.n}</td><td>${x.n ? (x.wr*100).toFixed(0) + "%" : "--"}</td><td class="${sgn(x.avgR)}">${x.n ? rS(x.avgR) : "--"}</td><td class="${sgn(x.ret)}">${btPct(x.ret)}</td><td>${x.n ? "-" + (x.dd*100).toFixed(1) + "%" : "--"}</td></tr>`;
+  const head = `<thead><tr><th></th><th>Trades</th><th>Win</th><th>Avg</th><th>Return</th><th>Max DD</th></tr></thead>`;
+  const off = p.wait ? r.sAlt : s, on = p.wait ? s : r.sAlt;
+  const reasons = {}; r.tr.forEach(t => { (reasons[t.why] = reasons[t.why] || []).push(t.R); });
+  const reasonRows = Object.keys(BT_WHY).filter(k => reasons[k]).map(k => { const v = reasons[k], a = v.reduce((x, y) => x + y, 0)/v.length; return `<tr><td>${BT_WHY[k]}</td><td>${v.length}</td><td class="${sgn(a)}">${rS(a)}</td></tr>`; }).join("");
+  const tpLabel = t => t.why === "target" ? (p.tp === "T1" ? "Target 1" : p.tp === "T2" ? "Target 2" : "T1 + T2") : (t.t1 ? "T1 + " : "") + BT_SHORT[t.why];
+  const rows = r.tr.slice(-40).reverse().map(t => `<tr><td>${btDate(cs[t.j0].time, p.tf)}</td><td class="${t.d > 0 ? "buy" : "sell"}">${t.d > 0 ? "Long" : "Short"}</td><td>${fmt(t.pin, 0)}</td><td>${fmt(t.pout, 0)}</td><td class="${sgn(t.R)}">${rS(t.R)}</td><td>${tpLabel(t)}</td></tr>`).join("");
+  out.innerHTML = `
+  <div class="card">
+    <div class="sub">Tested ${fmt(n - r.st)} candles of ${p.tf === "1w" ? "1W" : p.tf}, ${btDate(cs[r.st].time, p.tf)} to ${btDate(cs[n-1].time, p.tf)}</div>
+    <div class="row" style="gap:14px;margin-top:4px"><span class="dbig ${sgn(s.ret)}">${btPct(s.ret)}</span><span class="sub">Buy &amp; hold BTC: <b class="${sgn(r.bh)}">${btPct(r.bh)}</b></span></div>
+    <div class="sub">Risking ${p.risk}% per trade, costs ${p.cost}% per side. Signal needs ±${p.thr} with ${FACTORS.filter(f => p.sel[f.id] && BT_TESTABLE.includes(f.id)).length} checks, ${(tpName[0].toLowerCase() + tpName.slice(1))}, exit on WAIT ${p.wait ? "on" : "off"}.</div>
+    <canvas id="btEq"></canvas>
+    <div class="sub"><span style="color:var(--acc)">■</span> Strategy &nbsp; <span style="color:#7d8b99">■</span> Buy &amp; hold</div>
+    <div class="grid">
+      <div><span>Trades</span><b>${s.n}</b></div>
+      <div><span>Win rate</span><b>${s.n ? (s.wr*100).toFixed(0) + "%" : "--"}</b></div>
+      <div><span>Avg trade</span><b class="${sgn(s.avgR)}">${s.n ? rS(s.avgR) : "--"}</b></div>
+      <div><span>Profit factor</span><b>${s.n ? pfS(s.pf) : "--"}</b></div>
+      <div><span>Max drawdown</span><b>${s.n ? "-" + (s.dd*100).toFixed(1) + "%" : "--"}</b></div>
+      <div><span>Avg win / loss</span><b>${s.n ? s.avgW.toFixed(2) + " / " + s.avgL.toFixed(2) : "--"}</b></div>
+    </div>
+    <div class="verdict">${verdict}</div>
+    <div class="sub" style="margin-top:6px">1R is the distance from entry to the stop, so +1R means the trade made as much as it risked.</div>
+    ${skipped.length ? `<div class="warnbox">Ticked but not tested (no free history): ${esc(skipped.join(", "))}. The live Signals tab still uses them, so live signals can differ.</div>` : ""}
+  </div>
+  <div class="card">
+    <b>Exit rule comparison</b>
+    <div class="sub">Same entries and period, with and without leaving the trade when the signal goes to WAIT. Profit rule: ${(tpName[0].toLowerCase() + tpName.slice(1))}.</div>
+    <div class="tscroll"><table class="t">${head}<tbody>${row("Stop/target", off, !p.wait)}${row("+ WAIT exit", on, p.wait)}</tbody></table></div>
+  </div>
+  <div class="card">
+    <b>Out-of-sample check</b>
+    <div class="sub">The same rules on the older 70% and the newer 30% of the period. If only one part works, the result is probably luck or over-fitting.</div>
+    <div class="tscroll"><table class="t">${head}<tbody>${row("Whole period", s)}${row("First 70%", r.sFirst)}${row("Last 30%", r.sLast)}</tbody></table></div>
+  </div>
+  <div class="card">
+    <b>How trades ended</b>
+    <div class="tscroll"><table class="t"><thead><tr><th></th><th>Trades</th><th>Avg</th></tr></thead><tbody>${reasonRows || '<tr><td colspan="3">No trades</td></tr>'}</tbody></table></div>
+  </div>
+  <div class="card">
+    <b>Latest trades</b>
+    <div class="tscroll"><table class="t"><thead><tr><th>Entry</th><th>Side</th><th>In</th><th>Out</th><th>Result</th><th>Exit</th></tr></thead><tbody>${rows || '<tr><td colspan="6">No trades</td></tr>'}</tbody></table></div>
+  </div>
+  <p class="warn">How it is simulated: a signal at the close of a candle is traded at the next candle's open, only when the signal changes (like the alerts). Stop, targets and sizing use the same rules as the Signals tab. When a stop and a target are both reached inside one candle, the stop counts first. Position size is set so a stop loses the chosen risk %, which can need high leverage when stops are tight. Results are an estimate, not advice.</p>`;
+  drawBTEq();
+}
+function drawBTEq(){
+  const r = BT.res, cv = $("btEq"); if (!r || !cv) return;
+  const w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+  const g = prep(cv, w, h), cs = r.cs, st = r.st, n = cs.length, pL = 6, pR = 46, pT = 8, pB = 18, W = w - pL - pR, H = h - pT - pB;
+  const xs = j => pL + (j - st)/Math.max(1, n - 1 - st)*W, e0 = cs[st].open;
+  const eq = [{j:st, v:1}].concat(r.sAll.curve.map(c => ({j:c.j, v:c.eq})), [{j:n-1, v:r.sAll.eq}]);
+  const bh = [], stepJ = Math.max(1, Math.floor((n - st)/Math.max(40, W/3)));
+  for (let j = st; j < n; j += stepJ) bh.push({j, v:cs[j].close/e0}); bh.push({j:n-1, v:cs[n-1].close/e0});
+  let lo = Infinity, hi = -Infinity; eq.concat(bh).forEach(q => { lo = Math.min(lo, q.v); hi = Math.max(hi, q.v); });
+  const padv = (hi - lo)*0.08 || 0.05; lo -= padv; hi += padv;
+  const ys = v => pT + (hi - v)/(hi - lo)*H;
+  g.font = "10px -apple-system,Roboto,sans-serif"; g.textBaseline = "middle"; g.textAlign = "left";
+  g.lineWidth = 1;
+  for (const v of niceTicks(lo, hi, 4)){
+    const y = Math.round(ys(v)) + 0.5; g.strokeStyle = v === 1 ? "#2c3a49" : "#1e2833"; g.beginPath(); g.moveTo(pL, y); g.lineTo(pL + W, y); g.stroke();
+    g.fillStyle = "#7d8b99"; g.fillText(((v - 1)*100).toFixed(0) + "%", pL + W + 6, y);
+  }
+  g.strokeStyle = "#7d8b99"; g.lineWidth = 1.5; g.beginPath(); bh.forEach((q, k) => k ? g.lineTo(xs(q.j), ys(q.v)) : g.moveTo(xs(q.j), ys(q.v))); g.stroke();
+  g.strokeStyle = "#f7931a"; g.lineWidth = 2; g.beginPath(); g.moveTo(xs(eq[0].j), ys(1));
+  let pv = 1; eq.slice(1).forEach(q => { g.lineTo(xs(q.j), ys(pv)); g.lineTo(xs(q.j), ys(q.v)); pv = q.v; }); g.stroke();
+  g.fillStyle = "#7d8b99"; g.textBaseline = "alphabetic"; g.textAlign = "left"; g.fillText(btDate(cs[st].time, r.p.tf), pL, h - 4);
+  g.textAlign = "right"; g.fillText(btDate(cs[n-1].time, r.p.tf), pL + W, h - 4);
+}
+function btSave(){ store.set("btc_bt", {tf:BT.tf, cnt:BT.cnt, tp:BT.tp, wait:BT.wait, cost:BT.cost, risk:BT.risk}); }
+function btEnter(){ syncBT(); if (BT.res) drawBTEq(); }
+function syncBT(){
+  const on = (arr, cur) => arr.map(([v, t]) => `<button class="chip${v === cur ? " on" : ""}" data-v="${v}">${t}</button>`).join("");
+  $("btTf").innerHTML = on(TFS.map(t => [t, t === "1w" ? "1W" : t]), BT.tf);
+  $("btCnt").innerHTML = on(BT_CNT.map(c => [c, fmt(c)]), BT.cnt);
+  $("btTp").innerHTML = on(BT_TP, BT.tp);
+  $("btFac").innerHTML = FACTORS.map(f => `<button class="chip${S.sel[f.id] ? " on" : ""}${BT_TESTABLE.includes(f.id) ? "" : " dis"}" data-f="${f.id}">${esc(f.name.replace(/ \(.*\)$/, ""))}</button>`).join("");
+  $("btThrV").textContent = S.thr;
+  $("btSpan").textContent = `${fmt(BT.cnt)} candles of ${BT.tf === "1w" ? "1W" : BT.tf} is about ${btHuman(BT.cnt*TFSEC[BT.tf])} (less if Binance has no older data).`;
+  const m = btMaxScore();
+  $("btUse").textContent = `${FACTORS.filter(f => S.sel[f.id] && BT_TESTABLE.includes(f.id)).length} ticked checks can be tested, adding up to ±${m} points. A signal needs ±${S.thr}.`;
+  $("btWait").checked = BT.wait; $("btCost").value = BT.cost; $("btRisk").value = BT.risk;
+}
+function initBT(){
+  const pick = (id, key, num) => { $(id).onclick = e => { const b = e.target.closest("button"); if (!b || b.dataset.v == null) return; BT[key] = num ? +b.dataset.v : b.dataset.v; btSave(); syncBT(); }; };
+  pick("btTf", "tf"); pick("btCnt", "cnt", true); pick("btTp", "tp");
+  $("btFac").onclick = e => { const b = e.target.closest("button"); if (!b || !b.dataset.f) return; S.sel[b.dataset.f] = !S.sel[b.dataset.f]; store.set("btc_sel", S.sel); computeSignal(); syncBT(); };
+  $("btThrM").onclick = () => { S.thr = Math.max(1, S.thr-1); store.set("btc_thr", S.thr); computeSignal(); syncBT(); };
+  $("btThrP").onclick = () => { S.thr = Math.min(16, S.thr+1); store.set("btc_thr", S.thr); computeSignal(); syncBT(); };
+  $("btWait").onchange = e => { BT.wait = e.target.checked; btSave(); };
+  $("btCost").onchange = e => { const v = parseFloat(e.target.value); BT.cost = Number.isFinite(v) && v >= 0 ? Math.min(v, 5) : 0.075; e.target.value = BT.cost; btSave(); };
+  $("btRisk").onchange = e => { const v = parseFloat(e.target.value); BT.risk = Number.isFinite(v) && v > 0 ? Math.min(v, 100) : 1; e.target.value = BT.risk; btSave(); };
+  $("btRun").onclick = runBT;
+  window.addEventListener("resize", () => { if (BT.res && $("t-bt").classList.contains("on")) drawBTEq(); });
+  syncBT();
 }
 
 /* ---------- dashboard ---------- */
@@ -1201,7 +1517,7 @@ function buildUI(){
     document.body.classList.toggle("dash", t === "dash");
     const mn = document.querySelector("main"); if (mn) mn.scrollTop = 0;
     if (t === "dash"){ renderDash(); drawSpark(); }
-    if (t === "liq"){ drawHeat(); drawLiqList(); } if (t === "chart") draw(); if (t === "news") renderEvents();
+    if (t === "liq"){ drawHeat(); drawLiqList(); } if (t === "chart") draw(); if (t === "news") renderEvents(); if (t === "bt") btEnter();
   };
   $("nav").onclick = e => { const t = e.target.dataset.t; if (t) goTab(t); };
   document.addEventListener("click", e => { const g = e.target.closest && e.target.closest("[data-go]"); if (g) goTab(g.dataset.go); });
@@ -1236,7 +1552,7 @@ function buildUI(){
 }
 const fail = () => { setStatus("no data (check connection)"); };
 
-buildPanes(); buildUI();
+buildPanes(); buildUI(); initBT();
 loadCandles().catch(fail); loadTicker(); loadFutures(); loadFG(); loadNews(); loadETF(); connectLiq(); renderEvents(); loadGlobal(); loadDash(); loadHalving();
 setInterval(renderEvents, 60000); setInterval(loadETF, 1800000); setInterval(loadTicker, 15000); setInterval(loadFutures, 30000); setInterval(loadNews, 300000); setInterval(loadGlobal, 600000); setInterval(loadDash, 900000); setInterval(loadHalving, 3600000);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
