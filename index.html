@@ -70,6 +70,22 @@ canvas#heat{width:100%;height:520px;display:block;cursor:pointer;touch-action:pa
 .evt .t small{display:block;color:var(--mut);font-size:12px}
 .evt .in{font-size:12px;color:var(--mut);white-space:nowrap;text-align:right}
 .tag.m{background:#33290f;color:var(--acc)}
+body.dash header{display:none}
+.dbig{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums}
+.dchg{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+.rng{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,#ef5350,#5b6b7c,#26a69a);margin:12px 0 4px}
+.rng i{position:absolute;top:-4px;width:4px;height:14px;border-radius:2px;background:#e6edf3;transform:translateX(-50%)}
+canvas#spark{width:100%;height:150px;display:block;margin-top:10px;touch-action:pan-y;cursor:pointer}
+#moodLabel{font-weight:700}
+.gauge{position:relative;height:12px;border-radius:6px;background:linear-gradient(90deg,#ef5350 0%,#8a5a5a 30%,#5b6b7c 50%,#3f8a80 70%,#26a69a 100%);margin:14px 0 6px}
+.gauge i{position:absolute;top:-5px;width:6px;height:22px;border-radius:3px;background:#fff;transform:translateX(-50%);box-shadow:0 0 0 2px #0b0f14}
+.dgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 12px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.tile>span{display:block;font-size:12px;color:var(--mut)}
+.tile>b{display:block;font-size:20px;font-variant-numeric:tabular-nums;margin:2px 0}
+.tile>small{display:block;font-size:12px;color:var(--mut);line-height:1.35}
+.tile[data-go],.evt li[data-go]{cursor:pointer}
+.dgrid .tile:last-child:nth-child(odd){grid-column:1/-1}
 nav{display:flex;border-top:1px solid var(--line);background:var(--panel);padding-bottom:env(safe-area-inset-bottom,0)}
 nav button{flex:1;background:none;border:0;color:var(--mut);padding:12px 0;font-size:13px;font-weight:600}
 nav button.on{color:var(--acc)}
@@ -77,7 +93,7 @@ nav button.on{color:var(--acc)}
 #status{font-size:11px;color:var(--mut)}
 </style>
 </head>
-<body>
+<body class="dash">
 <header>
   <div class="row"><span id="price">--</span><span id="chg">--</span><span id="status">connecting…</span></div>
   <div class="row sub"><span>BTC/USDT</span><span id="fund">Funding --</span><span id="oi">OI --</span><span id="fg">F&amp;G --</span><span id="etf">ETF --</span></div>
@@ -85,7 +101,42 @@ nav button.on{color:var(--acc)}
 <div class="toast" id="toast" hidden></div>
 
 <main>
-  <section class="tab on" id="t-chart">
+  <section class="tab on" id="t-dash">
+    <div class="card">
+      <div class="row between"><span class="sub">BTC/USDT</span><span class="sub" id="dStatus">connecting…</span></div>
+      <div class="row" style="gap:12px"><span class="dbig" id="dPrice">--</span><span class="dchg" id="dChg">--</span></div>
+      <div class="rng"><i id="dMark" style="left:50%"></i></div>
+      <div class="row between sub"><span id="dLow">--</span><span>24h range</span><span id="dHigh">--</span></div>
+      <canvas id="spark"></canvas>
+      <div class="sub">4h chart, last 10 days. Tap the line to read a price.</div>
+    </div>
+    <div class="card">
+      <div class="row between"><b>Market mood</b><span id="moodLabel" class="neu">Loading…</span></div>
+      <div class="gauge"><i id="gmark" style="left:50%"></i></div>
+      <div class="row between sub"><span>Bearish</span><span>Neutral</span><span>Bullish</span></div>
+      <ul class="r" id="moodList"></ul>
+      <div class="sub" style="margin-top:8px">Mixes trend, momentum, sentiment, ETF flows and USDT dominance. It describes the market and is not a trade signal.</div>
+    </div>
+    <div class="dgrid">
+      <div class="tile" data-go="sig"><span>Trade signal</span><b id="dSig">--</b><small id="dSigSub"></small></div>
+      <div class="tile"><span>Fear &amp; Greed</span><b id="dFg">--</b><small id="dFgSub"></small></div>
+      <div class="tile"><span>USDT dominance</span><b id="dUsdt">--</b><small id="dUsdtSub"></small></div>
+      <div class="tile"><span>BTC dominance</span><b id="dBtcD">--</b><small id="dBtcDSub"></small></div>
+      <div class="tile"><span>Funding rate</span><b id="dFund">--</b><small id="dFundSub"></small></div>
+      <div class="tile"><span>US ETF flows</span><b id="dEtf">--</b><small id="dEtfSub"></small></div>
+      <div class="tile"><span>Next halving</span><b id="dHalv">--</b><small id="dHalvSub"></small></div>
+      <div class="tile"><span>From all-time high</span><b id="dAth">--</b><small id="dAthSub"></small></div>
+      <div class="tile"><span>Performance</span><b id="dPerf">--</b><small id="dPerfSub"></small></div>
+      <div class="tile"><span>Daily volatility</span><b id="dVol">--</b><small id="dVolSub"></small></div>
+      <div class="tile"><span>24h volume</span><b id="dVolu">--</b><small id="dVoluSub"></small></div>
+    </div>
+    <div class="card">
+      <div class="row between"><b>Coming up</b><button class="chip" data-go="news">All events</button></div>
+      <ul class="evt" id="dEvents"></ul>
+    </div>
+  </section>
+
+  <section class="tab" id="t-chart">
     <div class="chips" id="tfs"></div>
     <div class="chips" id="inds"></div>
     <div id="panes"></div>
@@ -156,7 +207,8 @@ nav button.on{color:var(--acc)}
 </main>
 
 <nav id="nav">
-  <button data-t="chart" class="on">Chart</button>
+  <button data-t="dash" class="on">Dashboard</button>
+  <button data-t="chart">Chart</button>
   <button data-t="sig">Signals</button>
   <button data-t="liq">Liquidity</button>
   <button data-t="news">News</button>
@@ -193,6 +245,7 @@ const FACTORS = [
   {id:"fib",   name:"Fibonacci levels",        w:2, def:true},
   {id:"fund",  name:"Funding rate (crowding)", w:1, def:true},
   {id:"etf",   name:"US spot ETF net flows",   w:1, def:true},
+  {id:"usdt",  name:"USDT dominance (USDT.D)", w:1, def:true},
   {id:"fg",    name:"Fear & Greed (daily)",    w:1, def:false}
 ];
 const FDEF = {}; FACTORS.forEach(f => FDEF[f.id] = f);
@@ -214,16 +267,17 @@ const kl = (tf, limit) => {
   const q = `symbol=${SYM}&interval=${tf}&limit=${limit}`;
   return [`https://api.binance.com/api/v3/klines?${q}`, `https://data-api.binance.vision/api/v3/klines?${q}`];
 };
+function setStatus(t){ $("status").textContent = t; const d = $("dStatus"); if (d) d.textContent = t; }
 let loadToken = 0;
 async function loadCandles(){
   const tok = ++loadToken;
-  $("status").textContent = "loading…"; $("sig-main").textContent = "…"; $("sig-main").className = "big neu";
+  setStatus("loading…"); $("sig-main").textContent = "…"; $("sig-main").className = "big neu";
   const d = await jget(kl(S.tf, 1000));
   if (tok !== loadToken) return;
   S.candles = d.map(k => ({time:Math.floor(k[0]/1000), open:+k[1], high:+k[2], low:+k[3], close:+k[4], vol:+k[5], tb:+k[9]}));
   S.cross = null; S.crossPane = null; S.crossVal = null;
   compute(); resetView(); updateHeader(); computeSignal(); drawHeat(); draw();
-  $("status").textContent = "live";
+  setStatus("live");
   connectWS();
   loadHTF();
 }
@@ -268,7 +322,7 @@ async function loadFutures(){
   try {
     const p = await (await fetch(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${SYM}`)).json();
     const o = await (await fetch(`https://fapi.binance.com/fapi/v1/openInterest?symbol=${SYM}`)).json();
-    S.funding = +p.lastFundingRate * 100;
+    S.funding = +p.lastFundingRate * 100; S.oi = +o.openInterest;
     $("fund").textContent = `Funding ${S.funding.toFixed(4)}%`;
     $("oi").textContent = `OI ${fmt(+o.openInterest)} BTC`;
     computeSignal();
@@ -277,7 +331,7 @@ async function loadFutures(){
 async function loadFG(){
   try {
     const d = await (await fetch("https://api.alternative.me/fng/?limit=1")).json();
-    const v = d.data[0]; S.fg = +v.value; $("fg").textContent = `F&G ${v.value} ${v.value_classification}`; computeSignal();
+    const v = d.data[0]; S.fg = +v.value; S.fgClass = v.value_classification; $("fg").textContent = `F&G ${v.value} ${v.value_classification}`; computeSignal();
   } catch(e){}
 }
 async function loadETF(){
@@ -727,7 +781,7 @@ function buildPanes(){
     if (window.ResizeObserver) new ResizeObserver(() => { p.w = p.plot.clientWidth; draw(); }).observe(p.plot);
     PANES.push(p);
   });
-  window.addEventListener("resize", () => { PANES.forEach(p => { p.w = p.plot.clientWidth; }); clampView(); draw(); drawHeat(); });
+  window.addEventListener("resize", () => { PANES.forEach(p => { p.w = p.plot.clientWidth; }); clampView(); draw(); drawHeat(); drawSpark(); });
 }
 
 /* ---------- signals ---------- */
@@ -782,6 +836,12 @@ function evalFactors(){
     else add("fib", 0, `Swing ${fmt(F.lo,0)} to ${fmt(F.hi,0)}, no key level nearby`);
   } else add("fib", null, "No clear swing");
   if (S.funding != null) add("fund", S.funding > 0.05 ? -1 : S.funding < -0.01 ? 1 : 0, `Funding ${S.funding.toFixed(3)}% ${S.funding > 0.05 ? "crowded longs" : S.funding < -0.01 ? "crowded shorts" : "balanced"}`); else add("fund", null, "No funding data");
+  if (S.glob && S.glob.usdtChg != null){
+    const c = S.glob.usdtChg, d = S.glob.usdtDom.toFixed(2) + "%";
+    if (c <= -0.10) add("usdt", 1, `USDT.D ${d}, down ${Math.abs(c).toFixed(2)} pp in 24h (money leaving stablecoins, bullish)`);
+    else if (c >= 0.10) add("usdt", -1, `USDT.D ${d}, up ${c.toFixed(2)} pp in 24h (money moving into stablecoins, bearish)`);
+    else add("usdt", 0, `USDT.D ${d}, ${c >= 0 ? "+" : "-"}${Math.abs(c).toFixed(2)} pp in 24h, flat`);
+  } else add("usdt", null, "No USDT.D data");
   if (S.etf){
     const m = x => (x >= 0 ? "+" : "-") + "$" + fmt(Math.abs(x)/1e6, 0) + "M";
     add("etf", S.etf.d3 > 250e6 && S.etf.d1 > 0 ? 1 : S.etf.d3 < -250e6 && S.etf.d1 < 0 ? -1 : 0, `US spot ETFs ${S.etf.date}: ${m(S.etf.d1)}, 3-day ${m(S.etf.d3)}`);
@@ -789,7 +849,8 @@ function evalFactors(){
   if (S.fg != null) add("fg", S.fg <= 20 ? 1 : S.fg >= 80 ? -1 : 0, `Fear & Greed ${S.fg}${S.fg <= 20 ? ", extreme fear (contrarian long)" : S.fg >= 80 ? ", extreme greed (contrarian short)" : ""}`); else add("fg", null, "No sentiment data");
   return out;
 }
-function computeSignal(){
+function computeSignal(){ computeSignalCore(); renderDash(); }
+function computeSignalCore(){
   if (S.candles.length < 210 || !S.I.ma50) return;
   const F = evalFactors(); S.factors = F; const n = S.candles.length, i = n-2, I = S.I;
   let sc = 0, max = 0;
@@ -922,6 +983,7 @@ function renderEvents(){
   $("evtMore").hidden = list.length <= 8; $("evtMore").textContent = S.evtAll ? "Show fewer" : "Show all (" + list.length + ")";
   const soon = list.find(e => e.kind !== "ppi" && !e.strat && e.ts - now < 24*3600e3 && e.ts - now > -2*3600e3);
   $("sig-evt").textContent = soon ? "⚠ " + EVT_LABEL[soon.kind] + " " + evIn(soon.ts, now) + ". Expect sharp moves, signals are less reliable." : "";
+  renderDashEvents();
 }
 
 /* ---------- signal alerts ---------- */
@@ -966,8 +1028,162 @@ async function applyWake(){
   } catch(e){}
 }
 
+/* ---------- dashboard ---------- */
+const Dd = {k4:[], k1d:[], k1m:[], halv:null, n:60, sel:null};
+const lastOf = a => a[a.length-1];
+const parseK = d => d.map(k => ({time:Math.floor(k[0]/1000), open:+k[1], high:+k[2], low:+k[3], close:+k[4], vol:+k[5]}));
+const livePx = () => S.candles.length ? lastOf(S.candles).close : S.t24 ? +S.t24.lastPrice : Dd.k4.length ? lastOf(Dd.k4).close : null;
+const usdSigned = v => (v >= 0 ? "+" : "-") + "$" + fmt(Math.abs(v)/1e6, 0) + "M";
+const pctS = v => (v >= 0 ? "+" : "") + v.toFixed(1) + "%";
+async function loadDash(){
+  try { Dd.k4 = parseK(await jget(kl("4h", 200))); } catch(e){}
+  try { Dd.k1d = parseK(await jget(kl("1d", 250))); } catch(e){}
+  try { Dd.k1m = parseK(await jget(kl("1M", 200))); } catch(e){}
+  renderDash();
+}
+/* USDT dominance = USDT market cap / total crypto market cap. CoinGecko first, CoinPaprika as a backup. */
+async function loadGlobal(){
+  let g = null;
+  try {
+    const j = (await (await fetch("https://api.coingecko.com/api/v3/global")).json()).data;
+    let u24 = null;
+    try { const m = await (await fetch("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=tether")).json(); u24 = m[0].market_cap_change_percentage_24h; } catch(e){}
+    const usdt = j.market_cap_percentage.usdt, t24 = j.market_cap_change_percentage_24h_usd;
+    if (!(usdt > 0)) throw new Error("no usdt");
+    g = {btcDom:j.market_cap_percentage.btc, usdtDom:usdt, usdtChg:(u24 != null && t24 != null) ? usdt - usdt*(1 + t24/100)/(1 + u24/100) : null, totalMc:j.total_market_cap.usd, totalChg:t24};
+  } catch(e){}
+  if (!g || g.usdtChg == null || !isFinite(g.usdtChg)){
+    try {
+      const gl = await (await fetch("https://api.coinpaprika.com/v1/global")).json();
+      const q = (await (await fetch("https://api.coinpaprika.com/v1/tickers/usdt-tether")).json()).quotes.USD;
+      const usdt = q.market_cap/gl.market_cap_usd*100, t24 = gl.market_cap_change_24h, u24 = q.market_cap_change_24h;
+      const b = {btcDom:gl.bitcoin_dominance_percentage, usdtDom:usdt, usdtChg:usdt - usdt*(1 + t24/100)/(1 + u24/100), totalMc:gl.market_cap_usd, totalChg:t24};
+      if (isFinite(b.usdtDom) && isFinite(b.usdtChg)) g = b;
+    } catch(e){}
+  }
+  S.glob = g; computeSignal();
+}
+/* next halving at block 1,050,000; the date is an estimate at 10 minutes per block */
+const HALV = {nextBlock:1050000, lastTs:1713571767, interval:210000};
+async function loadHalving(){
+  let h = null;
+  for (const u of ["https://mempool.space/api/blocks/tip/height", "https://blockstream.info/api/blocks/tip/height"]){
+    try { const r = await fetch(u); if (r.ok){ const v = parseInt(await r.text(), 10); if (v > 800000){ h = v; break; } } } catch(e){}
+  }
+  if (h != null){ const left = HALV.nextBlock - h; Dd.halv = {height:h, left, ts:Date.now() + left*600e3, est:false}; }
+  else Dd.halv = {height:null, left:null, ts:(HALV.lastTs + HALV.interval*600)*1000, est:true};
+  renderDash();
+}
+function moodCalc(){
+  const out = [], px = livePx(), cl = v => Math.max(-1, Math.min(1, v));
+  const add = (name, v, w, txt) => out.push({name, v, w, txt});
+  if (px && Dd.k1d.length > 205){
+    const c = Dd.k1d.map(k => k.close); c[c.length-1] = px;
+    const m50 = lastOf(sma(c, 50)), m200 = lastOf(sma(c, 200)), r = lastOf(rsi(c)), n = c.length, ch7 = (px/c[n-8] - 1)*100;
+    add("Daily trend", (px > m50 ? .5 : -.5) + (px > m200 ? .5 : -.5), 2, `Price ${px > m50 ? "above" : "below"} MA 50 and ${px > m200 ? "above" : "below"} MA 200`);
+    if (r != null) add("Daily momentum", cl((r - 50)/20), 1, `RSI ${r.toFixed(0)}`);
+    add("7-day change", cl(ch7/8), 1, pctS(ch7));
+  }
+  if (px && Dd.k4.length > 55){
+    const c = Dd.k4.map(k => k.close); c[c.length-1] = px;
+    const m20 = lastOf(sma(c, 20)), m50 = lastOf(sma(c, 50));
+    add("4h trend", (px > m50 ? .5 : -.5) + (m20 > m50 ? .5 : -.5), 1, `Price ${px > m50 ? "above" : "below"} MA 50, MA 20 ${m20 > m50 ? "above" : "below"} MA 50`);
+  }
+  if (S.fg != null) add("Fear & Greed", cl((S.fg - 50)/40), 1, (S.fg + " " + (S.fgClass || "")).trim());
+  if (S.funding != null) add("Funding rate", cl(S.funding/0.03), 0.5, S.funding.toFixed(4) + "%");
+  if (S.etf) add("ETF flows", cl(S.etf.d3/500e6), 1, "3-day " + usdSigned(S.etf.d3));
+  if (S.glob && S.glob.usdtChg != null) add("USDT dominance", cl(-S.glob.usdtChg/0.2), 1, (S.glob.usdtChg >= 0 ? "up " : "down ") + Math.abs(S.glob.usdtChg).toFixed(2) + " pp in 24h");
+  let sw = 0, ss = 0; out.forEach(o => { sw += o.w; ss += o.v*o.w; });
+  return {score:sw ? ss/sw*100 : null, comps:out};
+}
+function renderDashPrice(){
+  if (!$("dPrice")) return;
+  const px = livePx(); if (px == null) return;
+  $("dPrice").textContent = fmt(px, 2);
+  const t = S.t24;
+  if (t){
+    const p = +t.priceChangePercent; $("dChg").textContent = pctS(p) + " 24h"; $("dChg").style.color = p >= 0 ? "var(--up)" : "var(--dn)";
+    const lo = +t.lowPrice, hi = +t.highPrice;
+    if (hi > lo){ $("dLow").textContent = fmt(lo, 0); $("dHigh").textContent = fmt(hi, 0); $("dMark").style.left = Math.max(0, Math.min(100, (px - lo)/(hi - lo)*100)) + "%"; }
+  }
+  drawSpark();
+}
+function drawSpark(){
+  const cv = $("spark"); if (!cv || !cv.clientWidth || !Dd.k4.length) return;
+  const ks = Dd.k4.slice(-Dd.n), pts = ks.map(k => k.close), px = livePx(); if (px) pts[pts.length-1] = px;
+  const W = cv.clientWidth, H = cv.clientHeight, d = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(W*d) || cv.height !== Math.round(H*d)){ cv.width = Math.round(W*d); cv.height = Math.round(H*d); }
+  const g = cv.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
+  let lo = Math.min(...pts), hi = Math.max(...pts); const r = (hi - lo) || 1, mn = lo, mx = hi; lo -= r*0.15; hi += r*0.15;
+  const X2 = i => 4 + i/(pts.length - 1)*(W - 8), Y2 = v => H - 4 - (v - lo)/(hi - lo)*(H - 8);
+  const up = pts[pts.length-1] >= pts[0], c = up ? "#26a69a" : "#ef5350";
+  g.strokeStyle = "#141b24"; g.lineWidth = 1;
+  for (let k = 1; k < 4; k++){ const y = Math.round(H*k/4) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  const grad = g.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, up ? "rgba(38,166,154,.35)" : "rgba(239,83,80,.35)"); grad.addColorStop(1, "rgba(0,0,0,0)");
+  g.beginPath(); pts.forEach((v, i) => { if (i) g.lineTo(X2(i), Y2(v)); else g.moveTo(X2(i), Y2(v)); });
+  g.lineTo(X2(pts.length-1), H); g.lineTo(X2(0), H); g.closePath(); g.fillStyle = grad; g.fill();
+  g.beginPath(); pts.forEach((v, i) => { if (i) g.lineTo(X2(i), Y2(v)); else g.moveTo(X2(i), Y2(v)); });
+  g.strokeStyle = c; g.lineWidth = 2; g.lineJoin = "round"; g.stroke();
+  g.fillStyle = c; g.beginPath(); g.arc(X2(pts.length-1), Y2(pts[pts.length-1]), 3.5, 0, 6.2832); g.fill();
+  g.fillStyle = "#7d8b99"; g.font = "10px sans-serif"; g.textAlign = "left"; g.fillText(fmt(mx, 0), 6, 12); g.fillText(fmt(mn, 0), 6, H - 6);
+  if (Dd.sel != null && Dd.sel < pts.length){
+    const i = Dd.sel, x = X2(i), y = Y2(pts[i]), t = new Date(ks[i].time*1000);
+    g.strokeStyle = "rgba(230,237,243,.5)"; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); g.setLineDash([]);
+    g.fillStyle = "#e6edf3"; g.beginPath(); g.arc(x, y, 3.5, 0, 6.2832); g.fill();
+    const txt = MON[t.getMonth()] + " " + t.getDate() + " " + pad2(t.getHours()) + ":00  " + fmt(pts[i], 0), tw = g.measureText(txt).width + 12, bx = Math.max(2, Math.min(W - tw - 2, x - tw/2));
+    g.fillStyle = "#1b2430"; g.fillRect(bx, 16, tw, 20); g.fillStyle = "#e6edf3"; g.font = "bold 11px sans-serif"; g.fillText(txt, bx + 6, 30);
+  }
+}
+function renderDash(){
+  if (!$("moodList")) return;
+  renderDashPrice();
+  const m = moodCalc(), px = livePx(), T = (id, val, sub, color) => { $(id).textContent = val; $(id).style.color = color || ""; $(id + "Sub").textContent = sub || ""; };
+  const UP = "var(--up)", DN = "var(--dn)";
+  if (m.score == null){ $("moodLabel").textContent = "Loading…"; $("moodLabel").className = "neu"; }
+  else {
+    const sc = m.score, lab = sc >= 40 ? "Bullish" : sc >= 15 ? "Leaning bullish" : sc > -15 ? "Neutral" : sc > -40 ? "Leaning bearish" : "Bearish";
+    $("moodLabel").textContent = lab + " (" + (sc >= 0 ? "+" : "") + Math.round(sc) + ")"; $("moodLabel").className = sc >= 15 ? "buy" : sc <= -15 ? "sell" : "neu";
+    $("gmark").style.left = (50 + sc/2) + "%";
+  }
+  $("moodList").innerHTML = m.comps.map(o => `<li><span>${esc(o.name)}<small>${esc(o.txt)}</small></span><b class="${o.v > .15 ? "buy" : o.v < -.15 ? "sell" : "neu"}">${o.v > .15 ? "▲" : o.v < -.15 ? "▼" : "●"}</b></li>`).join("");
+  if (S.sig) T("dSig", S.sig.dir, S.sig.tf + " · score " + (S.sig.sc > 0 ? "+" : "") + S.sig.sc, S.sig.dir === "BUY" ? UP : S.sig.dir === "SELL" ? DN : ""); else T("dSig", "--", "Tap to open signals");
+  if (S.fg != null) T("dFg", S.fg, S.fgClass || "", S.fg <= 40 ? DN : S.fg >= 60 ? UP : ""); else T("dFg", "--", "");
+  if (S.glob){
+    const c = S.glob.usdtChg;
+    T("dUsdt", S.glob.usdtDom.toFixed(2) + "%", c == null ? "" : (c >= 0 ? "▲ +" : "▼ −") + Math.abs(c).toFixed(2) + " pp 24h · " + (c >= 0 ? "bearish" : "bullish") + " for BTC", c == null ? "" : c < 0 ? UP : DN);
+    T("dBtcD", S.glob.btcDom.toFixed(1) + "%", "Total crypto cap $" + (S.glob.totalMc/1e12).toFixed(2) + "T" + (S.glob.totalChg != null ? " (" + pctS(S.glob.totalChg) + " 24h)" : ""));
+  } else { T("dUsdt", "n/a", "Could not load"); T("dBtcD", "n/a", "Could not load"); }
+  if (S.funding != null) T("dFund", S.funding.toFixed(4) + "%", (S.oi ? "OI " + fmt(S.oi) + " BTC · " : "") + (S.funding > 0.05 ? "crowded longs" : S.funding < -0.01 ? "crowded shorts" : "balanced")); else T("dFund", "n/a", "");
+  if (S.etf) T("dEtf", usdSigned(S.etf.d1), "3-day " + usdSigned(S.etf.d3) + " · " + S.etf.date, S.etf.d1 >= 0 ? UP : DN); else T("dEtf", "n/a", "");
+  if (Dd.halv){
+    const h = Dd.halv, days = Math.max(0, Math.ceil((h.ts - Date.now())/86400e3));
+    T("dHalv", fmt(days) + " days", "~" + new Date(h.ts).toLocaleDateString("en-GB", {day:"numeric", month:"short", year:"numeric"}) + (h.left != null ? " · " + fmt(h.left) + " blocks left" : " · rough estimate"));
+  } else T("dHalv", "--", "");
+  if (Dd.k1m.length && px){
+    let best = 0, bi = 0; Dd.k1m.forEach((k, i) => { if (k.high > best){ best = k.high; bi = i; } });
+    const dd = Math.min(0, (px/best - 1)*100), bt = new Date(Dd.k1m[bi].time*1000);
+    T("dAth", dd === 0 ? "At ATH" : dd.toFixed(1) + "%", "ATH " + fmt(best, 0) + " (" + MON[bt.getMonth()] + " " + bt.getFullYear() + ")", dd <= -20 ? DN : "");
+  } else T("dAth", "--", "");
+  if (Dd.k1d.length > 32 && px){
+    const c = Dd.k1d.map(k => k.close); c[c.length-1] = px; const n = c.length, p7 = (px/c[n-8] - 1)*100, p30 = (px/c[n-31] - 1)*100;
+    T("dPerf", "7d " + pctS(p7), "30d " + pctS(p30), p7 >= 0 ? UP : DN);
+    const a = lastOf(atr(Dd.k1d, 14)); if (a) T("dVol", (a/px*100).toFixed(1) + "%", "average daily move (14-day ATR)"); else T("dVol", "--", "");
+  } else { T("dPerf", "--", ""); T("dVol", "--", ""); }
+  if (S.t24) T("dVolu", usdS(+S.t24.quoteVolume), "Binance BTC/USDT, last 24h"); else T("dVolu", "--", "");
+}
+function renderDashEvents(){
+  const el = $("dEvents"); if (!el) return;
+  const now = Date.now(), list = EVENTS.filter(e => !e.strat && e.kind !== "ppi" && e.ts > now - 2*3600e3).sort((a, b) => a.ts - b.ts).slice(0, 2);
+  el.innerHTML = list.length ? list.map(e => {
+    const dt = new Date(e.ts), day = dt.toLocaleDateString("en-GB", {weekday:"short", day:"numeric", month:"short"}), tm = dt.toLocaleTimeString("en-GB", {hour:"2-digit", minute:"2-digit", hour12:false});
+    const sub = e.kind === "fomc" ? (e.sep ? "Includes new projections. Press conference follows." : "Press conference follows.") : "Data for " + refMonth(e.date);
+    return `<li data-go="news"><div class="d"><b>${esc(day)}</b><span>${esc(tm)}</span></div><div class="t">${esc(EVT_LABEL[e.kind])}<span class="tag s">high</span><small>${esc(sub)}</small></div><div class="in">${esc(evIn(e.ts, now))}</div></li>`;
+  }).join("") : "<li>No upcoming events. The built-in calendar ends in December 2027.</li>";
+}
+
 /* ---------- header and ui ---------- */
 function updateHeader(){
+  renderDashPrice();
   const last = S.candles[S.candles.length-1]; if (!last) return;
   $("price").textContent = fmt(last.close, 2);
   const t = S.t24; if (t){ const p = +t.priceChangePercent; $("chg").textContent = (p >= 0 ? "+" : "") + p.toFixed(2) + "%"; $("chg").style.color = p >= 0 ? "var(--up)" : "var(--dn)"; }
@@ -979,11 +1195,19 @@ function buildUI(){
   const names = {ma:"MA 20/50/200", bb:"Bollinger", st:"Supertrend", fib:"Fibonacci", vol:"Volume", cvd:"CVD", rsi:"RSI", stoch:"StochRSI", macd:"MACD"};
   $("inds").innerHTML = Object.keys(names).map(k => `<button class="chip${S.opts[k] ? " on" : ""}" data-k="${k}">${names[k]}</button>`).join("");
   $("inds").onclick = e => { const k = e.target.dataset.k; if (!k) return; S.opts[k] = !S.opts[k]; e.target.classList.toggle("on", S.opts[k]); store.set("btc_opts", S.opts); draw(); };
-  $("nav").onclick = e => {
-    const t = e.target.dataset.t; if (!t) return;
-    [...$("nav").children].forEach(b => b.classList.toggle("on", b === e.target));
+  const goTab = t => {
+    [...$("nav").children].forEach(b => b.classList.toggle("on", b.dataset.t === t));
     document.querySelectorAll(".tab").forEach(s => s.classList.toggle("on", s.id === "t-" + t));
+    document.body.classList.toggle("dash", t === "dash");
+    const mn = document.querySelector("main"); if (mn) mn.scrollTop = 0;
+    if (t === "dash"){ renderDash(); drawSpark(); }
     if (t === "liq"){ drawHeat(); drawLiqList(); } if (t === "chart") draw(); if (t === "news") renderEvents();
+  };
+  $("nav").onclick = e => { const t = e.target.dataset.t; if (t) goTab(t); };
+  document.addEventListener("click", e => { const g = e.target.closest && e.target.closest("[data-go]"); if (g) goTab(g.dataset.go); });
+  $("spark").onclick = e => {
+    const r = $("spark").getBoundingClientRect(), i = Math.round((e.clientX - r.left - 4)/(r.width - 8)*(Dd.n - 1)), j = Math.max(0, Math.min(Dd.n - 1, i));
+    Dd.sel = Dd.sel === j ? null : j; drawSpark();
   };
   $("factors").onchange = e => { const f = e.target.dataset.f; if (!f) return; S.sel[f] = e.target.checked; store.set("btc_sel", S.sel); computeSignal(); };
   $("selAll").onclick = () => { FACTORS.forEach(f => S.sel[f.id] = true); store.set("btc_sel", S.sel); computeSignal(); };
@@ -1010,11 +1234,11 @@ function buildUI(){
   $("hUp").onclick = () => heatStep(1); $("hDn").onclick = () => heatStep(-1);
   $("hClr").onclick = () => { S.heatSel = null; drawHeat(); };
 }
-const fail = () => { $("status").textContent = "no data (check connection)"; };
+const fail = () => { setStatus("no data (check connection)"); };
 
 buildPanes(); buildUI();
-loadCandles().catch(fail); loadTicker(); loadFutures(); loadFG(); loadNews(); loadETF(); connectLiq(); renderEvents();
-setInterval(renderEvents, 60000); setInterval(loadETF, 1800000); setInterval(loadTicker, 15000); setInterval(loadFutures, 30000); setInterval(loadNews, 300000);
+loadCandles().catch(fail); loadTicker(); loadFutures(); loadFG(); loadNews(); loadETF(); connectLiq(); renderEvents(); loadGlobal(); loadDash(); loadHalving();
+setInterval(renderEvents, 60000); setInterval(loadETF, 1800000); setInterval(loadTicker, 15000); setInterval(loadFutures, 30000); setInterval(loadNews, 300000); setInterval(loadGlobal, 600000); setInterval(loadDash, 900000); setInterval(loadHalving, 3600000);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 </body>
