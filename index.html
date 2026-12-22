@@ -297,6 +297,7 @@ const store = {
 };
 
 /* ---------- signal factor definitions ---------- */
+const MAB_AGE = 40;   /* candles a bounce or rejection at the 50/200 MA stays active */
 const FACTORS = [
   {id:"ma",    name:"Price vs MA 20/50",       w:1, def:true},
   {id:"mab",   name:"MA 50/200 bounce or rejection", w:2, def:true},
@@ -952,7 +953,7 @@ function buildPanes(){
 
 /* ---------- signals ---------- */
 function evalFactors(ctx){
-  const C = ctx || {mabK:cfgOf(S.tf).mabK, cs:S.candles, I:S.I, i:S.candles.length-2, fib:S.fib, sr:S.sr, liqM:(HM && HM.tf === S.tf ? HM : null), htf:S.htf, funding:S.funding, glob:S.glob, etf:S.etf, fg:S.fg};
+  const C = ctx || {mabK:cfgOf(S.tf).mabK, lastI:S.candles.length-1, cs:S.candles, I:S.I, i:S.candles.length-2, fib:S.fib, sr:S.sr, liqM:(HM && HM.tf === S.tf ? HM : null), htf:S.htf, funding:S.funding, glob:S.glob, etf:S.etf, fg:S.fg};
   const I = C.I, cs = C.cs, i = C.i, px = cs[i].close, out = [];
   const add = (id, pts, txt) => out.push({id, pts, txt});
   const m20 = I.ma20[i], m50 = I.ma50[i], m200 = I.ma200[i];
@@ -1002,24 +1003,34 @@ function evalFactors(ctx){
     else if (ext) add("fib", F.up ? -1 : 1, `At Fib ${ext.r} extension (${fmt(ext.price,0)}), take-profit zone`);
     else add("fib", 0, `Swing ${fmt(F.lo,0)} to ${fmt(F.hi,0)}, no key level nearby`);
   } else add("fib", null, "No clear swing");
-  /* bounce or rejection at the 50 and 200 MA: a pullback wick touches the MA, the candle closes back on the trend side, the MA slopes that way */
+  /* bounce or rejection at the 50 and 200 MA. A touch candle sets the signal and it stays on until price closes back through
+     that MA (the live price counts too) or MAB_AGE candles have passed */
   {
-    const k = C.mabK || 0.25, ca = I.atr[i], cc = C.cs, notes = []; let mp = 0, ok = false;
-    if (ca > 0){
-      [["50", I.ma50], ["200", I.ma200]].forEach(([nm, m]) => {
-        if (!m || !(m[i] > 0) || !(m[i-12] > 0)) return;
-        ok = true;
-        const up = m[i] - m[i-10] > 0.2*ca, dn = m[i-10] - m[i] > 0.2*ca;
-        for (let ago = 0; ago <= 2; ago++){
-          const t = i - ago, v = m[t], q = cc[t], p = cc[t-1];
-          if (!(v > 0) || !q || !p) continue;
-          if (up && q.low <= v + k*ca && q.close > v && q.close > q.open && p.close > m[t-1] && cc[i].close > m[i]){ mp += 1; notes.push(`bounce off the rising ${nm} MA${ago ? " " + ago + " candle" + (ago > 1 ? "s" : "") + " ago" : ""}`); break; }
-          if (dn && q.high >= v - k*ca && q.close < v && q.close < q.open && p.close < m[t-1] && cc[i].close < m[i]){ mp -= 1; notes.push(`rejection at the falling ${nm} MA${ago ? " " + ago + " candle" + (ago > 1 ? "s" : "") + " ago" : ""}`); break; }
+    const k = C.mabK || 0.25, cc = C.cs, li = C.lastI != null ? C.lastI : i, notes = []; let mp = 0, ok = false;
+    [["50", I.ma50], ["200", I.ma200]].forEach(([nm, m]) => {
+      if (!m || !(m[i] > 0) || !(m[i-12] > 0)) return;
+      ok = true;
+      let below = false, above = false;   /* has price closed below / above this MA since the touch */
+      for (let u = i + 1; u <= li; u++){ if (cc[u].close < m[u]) below = true; if (cc[u].close > m[u]) above = true; }
+      for (let t = i; t >= Math.max(12, i - MAB_AGE); t--){
+        const v = m[t], q = cc[t], p = cc[t-1], ta = I.atr[t];
+        if (v > 0 && m[t-10] > 0 && ta > 0 && q && p){
+          const mid = (q.high + q.low) / 2, ago = i - t, when = ago ? ` ${ago} candle${ago > 1 ? "s" : ""} ago` : "";
+          const up = v - m[t-10] > 0.1*ta, dn = m[t-10] - v > 0.1*ta;
+          if (up && q.low <= v + k*ta && q.close > v + 0.1*ta && (q.close > q.open || q.close > mid) && p.close > m[t-1]){
+            if (!below){ mp += 1; notes.push(`bounce off the rising ${nm} MA${when}, still holding`); }
+            break;
+          }
+          if (dn && q.high >= v - k*ta && q.close < v - 0.1*ta && (q.close < q.open || q.close < mid) && p.close < m[t-1]){
+            if (!above){ mp -= 1; notes.push(`rejection at the falling ${nm} MA${when}, still holding`); }
+            break;
+          }
         }
-      });
-    }
+        if (q && v > 0){ if (q.close < v) below = true; if (q.close > v) above = true; }
+      }
+    });
     if (!ok) add("mab", null, "Not enough candles for the 200 MA");
-    else add("mab", mp, notes.length ? notes.join(" and ") + ` (touch within ${k} ATR)` : `No bounce or rejection at the 50 or 200 MA (touch within ${k} ATR)`);
+    else add("mab", mp, notes.length ? notes.join(" and ") + ` (touch within ${k} ATR)` : `No active bounce or rejection at the 50 or 200 MA (touch within ${k} ATR)`);
   }
   const Z = C.sr, sa = I.atr[i];
   if (Z && sa){
