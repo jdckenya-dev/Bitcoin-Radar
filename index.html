@@ -299,6 +299,7 @@ const store = {
 /* ---------- signal factor definitions ---------- */
 const FACTORS = [
   {id:"ma",    name:"Price vs MA 20/50",       w:1, def:true},
+  {id:"mab",   name:"MA 50/200 bounce or rejection", w:2, def:true},
   {id:"reg",   name:"MA 50 vs MA 200 regime",  w:1, def:true},
   {id:"htf",   name:"Higher timeframe trend",  w:1, def:true},
   {id:"st",    name:"Supertrend (10, 3)",      w:2, def:true},
@@ -327,6 +328,7 @@ function cfgOf(tf){
   if (!c.sel || typeof c.sel !== "object") c.sel = {};
   FACTORS.forEach(f => { if (typeof c.sel[f.id] !== "boolean") c.sel[f.id] = typeof LEGACY.sel[f.id] === "boolean" ? LEGACY.sel[f.id] : f.def; });
   if (!Number.isFinite(c.thr)) c.thr = Number.isFinite(+LEGACY.thr) ? +LEGACY.thr : 4;
+  if (!Number.isFinite(c.mabK) || c.mabK < 0.05 || c.mabK > 1.5) c.mabK = 0.25;
   if (c.lv !== "atr") c.lv = "auto";
   if (!Number.isFinite(c.stopK)) c.stopK = 1.5;
   if (!Number.isFinite(c.t1K)) c.t1K = 1.5;
@@ -950,7 +952,7 @@ function buildPanes(){
 
 /* ---------- signals ---------- */
 function evalFactors(ctx){
-  const C = ctx || {cs:S.candles, I:S.I, i:S.candles.length-2, fib:S.fib, sr:S.sr, liqM:(HM && HM.tf === S.tf ? HM : null), htf:S.htf, funding:S.funding, glob:S.glob, etf:S.etf, fg:S.fg};
+  const C = ctx || {mabK:cfgOf(S.tf).mabK, cs:S.candles, I:S.I, i:S.candles.length-2, fib:S.fib, sr:S.sr, liqM:(HM && HM.tf === S.tf ? HM : null), htf:S.htf, funding:S.funding, glob:S.glob, etf:S.etf, fg:S.fg};
   const I = C.I, cs = C.cs, i = C.i, px = cs[i].close, out = [];
   const add = (id, pts, txt) => out.push({id, pts, txt});
   const m20 = I.ma20[i], m50 = I.ma50[i], m200 = I.ma200[i];
@@ -1000,6 +1002,25 @@ function evalFactors(ctx){
     else if (ext) add("fib", F.up ? -1 : 1, `At Fib ${ext.r} extension (${fmt(ext.price,0)}), take-profit zone`);
     else add("fib", 0, `Swing ${fmt(F.lo,0)} to ${fmt(F.hi,0)}, no key level nearby`);
   } else add("fib", null, "No clear swing");
+  /* bounce or rejection at the 50 and 200 MA: a pullback wick touches the MA, the candle closes back on the trend side, the MA slopes that way */
+  {
+    const k = C.mabK || 0.25, ca = I.atr[i], cc = C.cs, notes = []; let mp = 0, ok = false;
+    if (ca > 0){
+      [["50", I.ma50], ["200", I.ma200]].forEach(([nm, m]) => {
+        if (!m || !(m[i] > 0) || !(m[i-12] > 0)) return;
+        ok = true;
+        const up = m[i] - m[i-10] > 0.2*ca, dn = m[i-10] - m[i] > 0.2*ca;
+        for (let ago = 0; ago <= 2; ago++){
+          const t = i - ago, v = m[t], q = cc[t], p = cc[t-1];
+          if (!(v > 0) || !q || !p) continue;
+          if (up && q.low <= v + k*ca && q.close > v && q.close > q.open && p.close > m[t-1] && cc[i].close > m[i]){ mp += 1; notes.push(`bounce off the rising ${nm} MA${ago ? " " + ago + " candle" + (ago > 1 ? "s" : "") + " ago" : ""}`); break; }
+          if (dn && q.high >= v - k*ca && q.close < v && q.close < q.open && p.close < m[t-1] && cc[i].close < m[i]){ mp -= 1; notes.push(`rejection at the falling ${nm} MA${ago ? " " + ago + " candle" + (ago > 1 ? "s" : "") + " ago" : ""}`); break; }
+        }
+      });
+    }
+    if (!ok) add("mab", null, "Not enough candles for the 200 MA");
+    else add("mab", mp, notes.length ? notes.join(" and ") + ` (touch within ${k} ATR)` : `No bounce or rejection at the 50 or 200 MA (touch within ${k} ATR)`);
+  }
   const Z = C.sr, sa = I.atr[i];
   if (Z && sa){
     let sup = null, res = null;
@@ -1034,13 +1055,16 @@ function evalFactors(ctx){
   if (C.fg != null) add("fg", C.fg <= 20 ? 1 : C.fg >= 80 ? -1 : 0, `Fear & Greed ${C.fg} (alternative.me)${C.fg <= 20 ? ", extreme fear (contrarian long)" : C.fg >= 80 ? ", extreme greed (contrarian short)" : ""}`); else add("fg", null, "No sentiment data");
   return out;
 }
-const ruleText = c => [c.lv === "atr" ? `stop ${c.stopK}× and Target 1 ${c.t1K}× ATR` : "S/R and Fibonacci levels for stop and targets", c.htfOnly ? "higher-timeframe trend filter" : "", c.adxMin ? `ADX at least ${c.adxMin}` : ""].filter(Boolean).join(", ");
+const ruleText = c => [c.sel.mab ? `MA touch ${c.mabK} ATR` : "",c.lv === "atr" ? `stop ${c.stopK}× and Target 1 ${c.t1K}× ATR` : "S/R and Fibonacci levels for stop and targets", c.htfOnly ? "higher-timeframe trend filter" : "", c.adxMin ? `ADX at least ${c.adxMin}` : ""].filter(Boolean).join(", ");
 function rulesHTML(tf){
   const c = cfgOf(tf), atr = c.lv === "atr", stp = (k, d) => `<button class="chip" data-r="${k}" data-d="${d}">${d < 0 ? "−" : "+"}</button>`;
   return `<div class="lbl">Stop and targets for ${tf === "1w" ? "1W" : tf}</div>
   <div class="chips in wrap"><button class="chip${atr ? "" : " on"}" data-r="lv" data-v="auto">S/R and Fibonacci levels</button><button class="chip${atr ? " on" : ""}" data-r="lv" data-v="atr">Fixed ATR distances</button></div>
   ${atr ? `<div class="thr"><span>Stop</span>${stp("stopK", -1)}<b>${c.stopK}</b>${stp("stopK", 1)}<span>× ATR</span></div><div class="thr"><span>Target 1</span>${stp("t1K", -1)}<b>${c.t1K}</b>${stp("t1K", 1)}<span>× ATR (Target 2 is 1.5 further)</span></div>` : ""}
   <div class="sub">A target closer than the stop wins more often but earns less per win. Farther targets win less often. The backtest shows what works.</div>
+  <div class="lbl">MA bounce check</div>
+  <div class="thr"><span>Touch within</span><button class="chip" data-r="mabK" data-d="-1">−</button><b>${c.mabK}</b><button class="chip" data-r="mabK" data-d="1">+</button><span>× ATR of the MA</span></div>
+  <div class="sub">How close a candle's wick must come to the 50 or 200 MA to count as a touch. Smaller is stricter and gives fewer signals.</div>
   <div class="lbl">Filters</div>
   <div class="chips in wrap"><button class="chip${c.htfOnly ? " on" : ""}" data-r="htfOnly">Only trade with the higher-timeframe trend: ${c.htfOnly ? "On" : "Off"}</button><button class="chip${c.adxMin ? " on" : ""}" data-r="adx">Skip when ADX is below: ${c.adxMin || "Off"}</button></div>`;
 }
@@ -1048,6 +1072,7 @@ function rulesBind(el, getTf, after){
   el.onclick = e => {
     const b = e.target.closest("button"); if (!b || !b.dataset.r) return; const c = cfgOf(getTf()), r = b.dataset.r, q = v => Math.round(v*4)/4;
     if (r === "lv") c.lv = b.dataset.v; else if (r === "stopK") c.stopK = Math.min(4, Math.max(0.5, q(c.stopK + 0.25*(+b.dataset.d)))); else if (r === "t1K") c.t1K = Math.min(5, Math.max(0.5, q(c.t1K + 0.25*(+b.dataset.d))));
+    else if (r === "mabK") c.mabK = Math.min(1.5, Math.max(0.05, Math.round((c.mabK + 0.05*(+b.dataset.d))*20)/20));
     else if (r === "htfOnly") c.htfOnly = !c.htfOnly; else if (r === "adx") c.adxMin = c.adxMin === 0 ? 15 : c.adxMin === 15 ? 20 : c.adxMin === 20 ? 25 : 0;
     saveCfg(); after();
   };
@@ -1398,7 +1423,7 @@ async function applyWake(){
 
 /* ---------- backtest ---------- */
 const BC = () => cfgOf(BT.tf);
-const BT_BASE = ["ma","reg","htf","st","adx","macd","rsi","stoch","bb","vol","cvd","fib","sr"];
+const BT_BASE = ["ma","reg","htf","st","adx","macd","rsi","stoch","bb","vol","cvd","fib","sr","mab"];
 const BT_HIST = ["fund","usdt","fg"];
 const btCan = (id, av) => BT_BASE.includes(id) || !!(av && av[id]);
 const HTFSEC = Object.assign({"1M":2629800}, TFSEC);
@@ -1442,7 +1467,7 @@ function btPre(cs, I, hc, hdir, tf, st, hist){
     const hd = h >= 0 ? hdir[h] : null, fib = fibAt(cs, I.atr, j), a0 = I.atr[j];
     let Z = null;
     if (a0 > 0) Z = srZones(srRaw(cs, pv, a0, j, SR_LOOK), hpv && h >= 0 ? srRaw(hc, hpv, a0, h, SR_HLOOK) : [], htfName, fib, a0);
-    const ctx = {cs, I, i:j, fib, sr:Z, htf: hd == null ? null : {tf:htfName, dir:hd},
+    const ctx = {mabK:BC().mabK, cs, I, i:j, fib, sr:Z, htf: hd == null ? null : {tf:htfName, dir:hd},
       funding: hist && hist.fund ? stepAt(hist.fund, closeMs, 86400000) : null, glob: usdtGlob(hist && hist.usdt, closeMs), etf:null,
       fg: hist && hist.fg ? stepAt(hist.fg, closeMs, 172800000) : null};
     const pts = {}; evalFactors(ctx).forEach(f => { pts[f.id] = f.pts; });
@@ -1646,7 +1671,7 @@ async function btData(){
 }
 /* every check's points per candle; rebuilt only when a different history source has been loaded */
 function btPreFor(C, st){
-  const k = Object.keys(C.hist).filter(id => C.avail[id]).sort().join(",") + "|" + st;
+  const k = Object.keys(C.hist).filter(id => C.avail[id]).sort().join(",") + "|" + st + "|" + BC().mabK;
   if (!C.pre || C.preKey !== k){ C.pre = btPre(C.cs, C.I, C.hc, C.hdir, BT.tf, st, C.hist); C.preKey = k; }
   return C.pre;
 }
@@ -2081,7 +2106,7 @@ function buildUI(){
   $("cfgCopy").onclick = () => {
     const b = $("cfgCopy");
     if (b.dataset.arm){
-      const src = {...cfgOf(S.tf), sel:{...S.sel}}; TFS.forEach(t => { const c = cfgOf(t); Object.assign(c, {sel:{...src.sel}, thr:src.thr, lv:src.lv, stopK:src.stopK, t1K:src.t1K, htfOnly:src.htfOnly, adxMin:src.adxMin}); }); saveCfg();
+      const src = {...cfgOf(S.tf), sel:{...S.sel}}; TFS.forEach(t => { const c = cfgOf(t); Object.assign(c, {sel:{...src.sel}, thr:src.thr, mabK:src.mabK, lv:src.lv, stopK:src.stopK, t1K:src.t1K, htfOnly:src.htfOnly, adxMin:src.adxMin}); }); saveCfg();
       delete b.dataset.arm; b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy to all"; }, 1500); computeSignal(); syncBT();
     } else {
       b.dataset.arm = "1"; b.textContent = "Tap again: overwrite all";
