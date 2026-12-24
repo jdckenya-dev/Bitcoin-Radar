@@ -30,6 +30,9 @@ main::-webkit-scrollbar-thumb{background:#4a5868;border-radius:5px;border:2px so
 .tab{display:none;padding-bottom:12px}.tab.on{display:block}
 .pane{display:flex;border-top:1px solid var(--line);position:relative}
 .pane .plot{flex:1;min-width:0;position:relative;touch-action:pan-y;overflow:hidden}
+.crossmode .pane .plot{touch-action:none}
+.crossbar{position:sticky;top:0;z-index:6;justify-content:space-between;align-items:center;gap:8px;padding:6px 12px;background:#10202c;border-bottom:1px solid var(--line);font-size:13px;font-variant-numeric:tabular-nums}
+.crossbar span{min-width:0}
 .pane .axis{width:64px;flex:0 0 64px;position:relative;touch-action:none;border-left:1px solid var(--line)}
 .pane canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .pane .lab{position:absolute;left:8px;top:4px;right:150px;font-size:11px;line-height:1.35;color:var(--mut);z-index:2;pointer-events:none;font-variant-numeric:tabular-nums}
@@ -161,8 +164,9 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
   <section class="tab" id="t-chart">
     <div class="chips" id="tfs"></div>
     <div class="chips" id="inds"></div>
+    <div class="crossbar" id="crossBar" style="display:none"><span id="crossTxt"></span><button class="chip" id="crossX" aria-label="Clear the cross">&#10005;</button></div>
     <div id="panes"></div>
-    <p class="warn">Drag sideways to pan, pinch to zoom. Tap the chart to place a cross: the price shows on the axis and the legend shows the change from the last price. Tap the same spot again to remove it. Each panel has A (auto) / M (manual) for its price scale: in manual use − + ▲ ▼ or drag the price axis; double-tap the axis to go back to auto. Triangles mark Supertrend (10, 3) flips. Dashed lines are Fibonacci levels from the last 150 candles (gold = 0.618). Green and red bands are support and resistance zones: they are built from swing highs and lows and from the next higher timeframe, and the number shows how often price turned there. A gold mark on a band means a Fibonacci level sits inside it. Strong zones also get a price tag on the axis.</p>
+    <p class="warn">Drag sideways to pan, pinch to zoom. Tap the chart to place a cross: the price shows on the axis and the legend shows the change from the last price. Tap the same spot again to remove it. Turn on \u271B Cross to drag the cross around with one finger (the chart then stays still) and see the distance from where you first touched. Each panel has A (auto) / M (manual) for its price scale: in manual use − + ▲ ▼ or drag the price axis; double-tap the axis to go back to auto. Triangles mark Supertrend (10, 3) flips. Dashed lines are Fibonacci levels from the last 150 candles (gold = 0.618). Green and red bands are support and resistance zones: they are built from swing highs and lows and from the next higher timeframe, and the number shows how often price turned there. A gold mark on a band means a Fibonacci level sits inside it. Strong zones also get a price tag on the axis.</p>
   </section>
 
   <section class="tab" id="t-sig">
@@ -180,7 +184,8 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
         <div><span>Risk/Reward</span><b id="s-rr">--</b></div>
         <div><span>ATR</span><b id="s-atr">--</b></div>
       </div>
-      <div class="sub" id="sig-room" style="margin-top:8px"></div>
+      <div class="sub" id="sig-plan" style="margin-top:8px"></div>
+      <div class="sub" id="sig-room" style="margin-top:4px"></div>
     </div>
     <div class="card">
       <div class="row between"><b>What counts on <span id="cfgTf">1h</span></b><span class="row" style="gap:6px"><button class="chip" id="selAll">All</button><button class="chip" id="selNone">None</button><button class="chip" id="cfgCopy">Copy to all</button></span></div>
@@ -301,6 +306,7 @@ const MAB_AGE = 40;   /* candles a bounce or rejection at the 50/200 MA stays ac
 const FACTORS = [
   {id:"ma",    name:"Price vs MA 20/50",       w:1, def:true},
   {id:"mab",   name:"MA 50/200 bounce or rejection", w:2, def:true},
+  {id:"pat",   name:"Candle patterns at levels",    w:2, def:true},
   {id:"reg",   name:"MA 50 vs MA 200 regime",  w:1, def:true},
   {id:"htf",   name:"Higher timeframe trend",  w:1, def:true},
   {id:"st",    name:"Supertrend (10, 3)",      w:2, def:true},
@@ -334,12 +340,13 @@ function cfgOf(tf){
   if (!Number.isFinite(c.stopK)) c.stopK = 1.5;
   if (!Number.isFinite(c.t1K)) c.t1K = 1.5;
   c.htfOnly = !!c.htfOnly; if (!Number.isFinite(c.adxMin)) c.adxMin = 0;
+  c.live = c.live !== false; c.patAny = !!c.patAny;
   return c;
 }
 const saveCfg = () => store.set("btc_cfg", CFG);
 const S = {
   tf: (() => { const t = store.get("btc_tf", "1h"); return TFS.includes(t) ? t : "1h"; })(), sig: null, crossPane: null, crossVal: null, heatSel: null, heat: null, evtAll: false, candles: [], I: {}, ws: null, funding: null, fg: null, htf: null, etf: null, liqs: [], cross: null, fib: null, factors: [], sr: null, htfCs: null, htfPv: null, srSnap: store.get("btc_srsnap", true) !== false,
-  opts: Object.assign({ma:true, bb:false, st:true, fib:true, sr:true, vol:true, cvd:true, rsi:true, stoch:true, macd:true}, store.get("btc_opts", {})),
+  opts: Object.assign({pat:true, ma:true, bb:false, st:true, fib:true, sr:true, vol:true, cvd:true, rsi:true, stoch:true, macd:true}, store.get("btc_opts", {})),
 };
 /* S.sel and S.thr always mean the settings of the chart timeframe S.tf */
 Object.defineProperties(S, {sel:{get(){ return cfgOf(S.tf).sel; }, set(v){ cfgOf(S.tf).sel = v; }}, thr:{get(){ return cfgOf(S.tf).thr; }, set(v){ cfgOf(S.tf).thr = v; }}});
@@ -362,7 +369,7 @@ async function loadCandles(){
   const d = await jget(kl(S.tf, 1000));
   if (tok !== loadToken) return;
   S.candles = d.map(k => ({time:Math.floor(k[0]/1000), open:+k[1], high:+k[2], low:+k[3], close:+k[4], vol:+k[5], tb:+k[9]}));
-  S.cross = null; S.crossPane = null; S.crossVal = null;
+  S.cross = null; S.crossPane = null; S.crossVal = null; S.anchor = null; if (typeof updCrossBar === "function") updCrossBar();
   compute(); resetView(); updateHeader(); computeSignal(); loadHeat(); draw();
   setStatus("live");
   connectWS();
@@ -646,6 +653,38 @@ function computeSR(){
   S.sr = srZones(rc, rh, HTFMAP[S.tf] || null, S.fib, a);
 }
 const srRole = (q, px) => px > q.hi ? 1 : px < q.lo ? -1 : (px >= q.mid ? 1 : -1);
+/* the strongest candle patterns, own definitions. Returns the pattern that ends on candle t: {dir, name, short, lo, hi} */
+function candlePat(cs, t, a){
+  const q = cs[t], p = cs[t-1], pp = cs[t-2]; if (!q || !p || !(a > 0)) return null;
+  const rng = q.high - q.low, body = Math.abs(q.close - q.open), upc = q.close > q.open, dnc = q.close < q.open;
+  const uw = q.high - Math.max(q.open, q.close), lw = Math.min(q.open, q.close) - q.low, pb = Math.abs(p.close - p.open);
+  const ext = n => ({lo:Math.min(...[q, p, pp].slice(0, n).map(x => x.low)), hi:Math.max(...[q, p, pp].slice(0, n).map(x => x.high))});
+  if (body >= 0.5*a && pb > 0 && body > pb){
+    if (upc && p.close < p.open && q.close >= p.open && q.open <= p.close) return {dir:1, name:"bullish engulfing", short:"Engulf", ...ext(2)};
+    if (dnc && p.close > p.open && q.close <= p.open && q.open >= p.close) return {dir:-1, name:"bearish engulfing", short:"Engulf", ...ext(2)};
+  }
+  if (rng >= 0.6*a && body <= 0.35*rng){
+    if (lw >= 2*Math.max(body, 0.05*rng) && lw >= 0.6*rng && uw <= 0.2*rng) return {dir:1, name:"hammer", short:"Hammer", lo:q.low, hi:q.high};
+    if (uw >= 2*Math.max(body, 0.05*rng) && uw >= 0.6*rng && lw <= 0.2*rng) return {dir:-1, name:"shooting star", short:"Star", lo:q.low, hi:q.high};
+  }
+  if (pp){
+    const b0 = Math.abs(pp.close - pp.open), mid0 = (pp.open + pp.close)/2;
+    if (b0 >= 0.6*a && pb <= 0.35*b0){
+      if (pp.close < pp.open && upc && q.close > mid0 && p.low <= Math.min(pp.low, q.low)) return {dir:1, name:"morning star", short:"M-star", ...ext(3)};
+      if (pp.close > pp.open && dnc && q.close < mid0 && p.high >= Math.max(pp.high, q.high)) return {dir:-1, name:"evening star", short:"E-star", ...ext(3)};
+    }
+  }
+  return null;
+}
+/* does the pattern sit on a level? support for a bullish pattern, resistance for a bearish one. Strong zones are worth 2, other levels 1 */
+function patLevel(pt, t, a, X){
+  const probe = pt.dir > 0 ? pt.lo : pt.hi, tol = 0.5*a, close = X.cs[t].close; let best = null;
+  const take = (pts, label) => { if (!best || pts > best.pts) best = {pts, label}; };
+  (X.sr || []).forEach(z => { if (z.lo <= probe + tol && z.hi >= probe - tol && (pt.dir > 0 ? z.mid <= close : z.mid >= close)) take(z.str === 2 ? 2 : 1, (pt.dir > 0 ? "support " : "resistance ") + srDesc(z)); });
+  if (X.fib) X.fib.levels.forEach(l => { if ([0.382, 0.5, 0.618, 0.786].includes(l.r) && Math.abs(probe - l.price) <= tol) take(1, "Fib " + l.r + " (" + fmt(l.price, 0) + ")"); });
+  [["50", X.I.ma50], ["200", X.I.ma200]].forEach(([nm, m]) => { if (m && m[t] > 0 && Math.abs(probe - m[t]) <= tol) take(1, "the " + nm + " MA"); });
+  return best;
+}
 const srDesc = q => `${fmt(q.lo,0)} to ${fmt(q.hi,0)} · ${q.n} touch${q.n === 1 ? "" : "es"}${q.tf ? " · " + q.tf + " zone" : ""}${q.fr ? " · Fib " + q.fr : ""}${q.str === 2 ? " · strong" : ""}`;
 
 /* ---------- chart engine (own canvas code, no libraries) ---------- */
@@ -820,6 +859,18 @@ function drawMain(g, p, Y, R){
     }
     g.textAlign = "left";
   }
+  if (o.pat && S.I.atr){
+    g.font = "bold 9px sans-serif"; g.textAlign = "center";
+    const X2 = {cs, sr:S.sr, fib:S.fib, I}, any = cfgOf(S.tf).patAny;
+    for (let i = Math.max(3, i0); i <= i1; i++){
+      const ta = I.atr[i]; if (!(ta > 0)) continue;
+      const pt = candlePat(cs, i, ta); if (!pt) continue;
+      const lv = patLevel(pt, i, ta, X2); if (!lv && !any) continue;
+      const x = X(i), up = pt.dir > 0, y = up ? Y(cs[i].low) + 30 : Y(cs[i].high) - 24;
+      g.fillStyle = up ? "#26a69a" : "#ef5350"; g.fillText((up ? "\u25B2 " : "\u25BC ") + pt.short, x, y);
+    }
+    g.textAlign = "left";
+  }
   const last = cs[cs.length-1]; if (last) dashed(g, Y(last.close), 0, p.w, last.close >= last.open ? "#26a69a" : "#ef5350", 1, [2,3]);
 }
 
@@ -843,6 +894,7 @@ function drawPane(p, TT, lastVisible){
     }
     g.stroke(); g.setLineDash([]);
     if (cy != null){ g.fillStyle = "#e6edf3"; g.beginPath(); g.arc(x, cy, 3, 0, 6.2832); g.fill(); }
+    if (S.anchor && S.anchor.pane === p.key){ const ay = Y(S.anchor.val), ax = X(S.anchor.idx); if (ay >= 0 && ay <= p.h){ g.strokeStyle = "#f7931a"; g.lineWidth = 1.5; g.beginPath(); g.arc(ax, ay, 5, 0, 6.2832); g.stroke(); g.lineWidth = 1; } }
   }
   if (p.key === "main" || lastVisible){
     g.fillStyle = "#7d8b99"; g.font = "10px sans-serif"; g.textAlign = "center";
@@ -878,9 +930,21 @@ function shiftRange(p, f){ if (!p.manual) return; const d = (p.manual.hi-p.manua
 function setCross(p, x, y){
   if (!p.range) return;
   const yy = Math.max(0, Math.min(p.h, y));
-  S.cross = idxAt(x); S.crossPane = p.key; S.crossVal = p.range.lo + (p.h - yy)/p.h*(p.range.hi - p.range.lo); draw();
+  S.cross = idxAt(x); S.crossPane = p.key; S.crossVal = p.range.lo + (p.h - yy)/p.h*(p.range.hi - p.range.lo); draw(); updCrossBar();
 }
-function clearCross(){ S.cross = null; S.crossPane = null; S.crossVal = null; draw(); }
+function clearCross(){ S.cross = null; S.crossPane = null; S.crossVal = null; S.anchor = null; draw(); updCrossBar(); }
+function updCrossBar(){
+  const el = $("crossBar"); if (!el) return;
+  const c = S.cross != null && S.crossVal != null ? S.candles[S.cross] : null;
+  if (!c){ el.style.display = "none"; return; }
+  const main = S.crossPane === "main", dec = main ? 1 : 2, an = S.anchor;
+  let t = `${main ? "Price" : String(S.crossPane).toUpperCase()} ${fmt(S.crossVal, dec)} \u00b7 ${fmtDT(c.time)}`;
+  if (an && an.pane === S.crossPane && an.val != null){
+    const d = S.crossVal - an.val, k = Math.abs(S.cross - an.idx), pc = d/an.val*100;
+    t += ` \u00b7 from first touch ${d >= 0 ? "+" : ""}${fmt(d, dec)}${main ? ` (${pc >= 0 ? "+" : ""}${pc.toFixed(2)}%)` : ""} \u00b7 ${k} candle${k === 1 ? "" : "s"}`;
+  }
+  $("crossTxt").textContent = t; el.style.display = "flex";
+}
 function bindPlot(p){
   const el = p.plot, ptr = new Map(); let moved = false, sx = 0, pd = 0;
   const rel = e => e.clientX - el.getBoundingClientRect().left, relY = e => e.clientY - el.getBoundingClientRect().top;
@@ -888,12 +952,13 @@ function bindPlot(p){
     if (e.target.closest(".ctl")) return;
     try { el.setPointerCapture(e.pointerId); } catch(_){}
     ptr.set(e.pointerId, {x:e.clientX});
-    if (ptr.size === 1){ moved = false; sx = e.clientX; }
+    if (ptr.size === 1){ moved = false; sx = e.clientX; if (S.crossMode){ setCross(p, rel(e), relY(e)); S.anchor = {idx:S.cross, val:S.crossVal, pane:p.key}; updCrossBar(); } }
     if (ptr.size === 2){ const [a, b] = [...ptr.values()]; pd = Math.abs(a.x - b.x); }
   });
   el.addEventListener("pointermove", e => {
     if (!ptr.has(e.pointerId)){ if (e.pointerType === "mouse"){ setCross(p, rel(e), relY(e)); } return; }
     const q = ptr.get(e.pointerId), dx = e.clientX - q.x; q.x = e.clientX;
+    if (S.crossMode && ptr.size === 1){ setCross(p, rel(e), relY(e)); return; }
     if (ptr.size === 1){ if (Math.abs(e.clientX - sx) > 5) moved = true; if (moved){ V.start -= dx/V.bw; clampView(); draw(); } }
     else if (ptr.size === 2){
       moved = true; const [a, b] = [...ptr.values()], d = Math.abs(a.x - b.x);
@@ -902,13 +967,14 @@ function bindPlot(p){
   });
   const end = e => {
     if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId);
+    if (S.crossMode) return;
     if (e.type === "pointerup" && !moved && ptr.size === 0 && e.pointerType !== "mouse"){
       const x = rel(e), y = relY(e); let same = false;
       if (S.cross != null && S.crossPane === p.key && S.crossVal != null && p.range){
         const cx = X(S.cross), cy = p.h - (S.crossVal - p.range.lo)/(p.range.hi - p.range.lo)*p.h;
         same = Math.abs(cx - x) < 16 && Math.abs(cy - y) < 16;
       }
-      if (same) clearCross(); else setCross(p, x, y);
+      if (same) clearCross(); else { S.anchor = null; setCross(p, x, y); }
     }
   };
   el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
@@ -953,7 +1019,7 @@ function buildPanes(){
 
 /* ---------- signals ---------- */
 function evalFactors(ctx){
-  const C = ctx || {mabK:cfgOf(S.tf).mabK, lastI:S.candles.length-1, cs:S.candles, I:S.I, i:S.candles.length-2, fib:S.fib, sr:S.sr, liqM:(HM && HM.tf === S.tf ? HM : null), htf:S.htf, funding:S.funding, glob:S.glob, etf:S.etf, fg:S.fg};
+  const C = ctx || {mabK:cfgOf(S.tf).mabK, live:cfgOf(S.tf).live, patAny:cfgOf(S.tf).patAny, lastI:S.candles.length-1, cs:S.candles, I:S.I, i:S.candles.length-2, fib:S.fib, sr:S.sr, liqM:(HM && HM.tf === S.tf ? HM : null), htf:S.htf, funding:S.funding, glob:S.glob, etf:S.etf, fg:S.fg};
   const I = C.I, cs = C.cs, i = C.i, px = cs[i].close, out = [];
   const add = (id, pts, txt) => out.push({id, pts, txt});
   const m20 = I.ma20[i], m50 = I.ma50[i], m200 = I.ma200[i];
@@ -977,11 +1043,17 @@ function evalFactors(ctx){
   } else add("macd", null, "Not enough data");
   const r = I.rsi[i];
   if (r != null){ if (r < 30) add("rsi", 1, `RSI ${r.toFixed(0)} oversold`); else if (r > 70) add("rsi", -1, `RSI ${r.toFixed(0)} overbought`); else add("rsi", 0, `RSI ${r.toFixed(0)} neutral`); } else add("rsi", null, "Not enough data");
-  const K = I.stoch.k, D = I.stoch.d, sk = K[i];
-  if (sk != null && D[i] != null){
-    const cross = dirn => [0,1,2].some(o => { const j = i-o; return K[j-1] != null && D[j-1] != null && K[j] != null && D[j] != null && (dirn > 0 ? K[j-1] <= D[j-1] && K[j] > D[j] : K[j-1] >= D[j-1] && K[j] < D[j]); });
-    if (sk < 35 && cross(1)) add("stoch", 1, `Crossed up from the low zone (K ${sk.toFixed(0)})`);
-    else if (sk > 65 && cross(-1)) add("stoch", -1, `Crossed down from the high zone (K ${sk.toFixed(0)})`);
+  const K = I.stoch.k, D = I.stoch.d, lastIx = C.lastI != null ? C.lastI : i, L = C.live && lastIx > i ? lastIx : i, sk = K[L];
+  if (sk != null && D[L] != null){
+    /* a cross counts for the last 3 candles and only while K is still on the crossed side of D. A cross on the forming (live) candle needs K clearly (2 points) past D */
+    const cross = dirn => { for (let o = 0; o <= 2; o++){ const j = L - o;
+      if (K[j-1] == null || D[j-1] == null || K[j] == null || D[j] == null) continue;
+      const liveJ = L > i && j === L, gap = dirn > 0 ? K[j] - D[j] : D[j] - K[j];
+      const crossed = dirn > 0 ? K[j-1] <= D[j-1] && K[j] > D[j] : K[j-1] >= D[j-1] && K[j] < D[j];
+      if (crossed && (!liveJ || gap >= 2) && (dirn > 0 ? K[L] > D[L] : K[L] < D[L])) return {live:liveJ}; } return null; };
+    const cu = sk < 35 ? cross(1) : null, cd = sk > 65 ? cross(-1) : null;
+    if (cu) add("stoch", 1, `Crossed up from the low zone (K ${sk.toFixed(0)}${cu.live ? ", live candle" : ""})`);
+    else if (cd) add("stoch", -1, `Crossed down from the high zone (K ${sk.toFixed(0)}${cd.live ? ", live candle" : ""})`);
     else add("stoch", 0, sk < 20 ? `K ${sk.toFixed(0)} oversold, waiting for a cross` : sk > 80 ? `K ${sk.toFixed(0)} overbought, waiting for a cross` : `K ${sk.toFixed(0)} mid-range`);
   } else add("stoch", null, "Not enough data");
   const bl = I.bb.lo[i], bu = I.bb.up[i];
@@ -1032,6 +1104,22 @@ function evalFactors(ctx){
     if (!ok) add("mab", null, "Not enough candles for the 200 MA");
     else add("mab", mp, notes.length ? notes.join(" and ") + ` (touch within ${k} ATR)` : `No active bounce or rejection at the 50 or 200 MA (touch within ${k} ATR)`);
   }
+  /* candle patterns: only closed candles. The pattern counts for its own candle and the next two, unless a later close breaks the far end of it */
+  {
+    const cc = C.cs, li = C.lastI != null ? C.lastI : i; let done = false;
+    for (let t = i; t >= Math.max(3, i - 2) && !done; t--){
+      const ta = I.atr[t]; if (!(ta > 0)) continue;
+      const pt = candlePat(cc, t, ta); if (!pt) continue;
+      done = true;
+      let dead = false; for (let u = t + 1; u <= li; u++){ if (pt.dir > 0 ? cc[u].close < pt.lo : cc[u].close > pt.hi) dead = true; }
+      if (dead){ add("pat", 0, `The ${pt.name} ${i - t ? (i - t) + " candle" + (i - t > 1 ? "s" : "") + " ago" : "on the last candle"} has been broken, no longer counts`); break; }
+      const ago = i - t, when = ago ? ` ${ago} candle${ago > 1 ? "s" : ""} ago` : "", lv = patLevel(pt, t, ta, {cs:cc, sr:C.sr, fib:C.fib, I});
+      if (lv) add("pat", pt.dir*lv.pts, `${pt.name[0].toUpperCase() + pt.name.slice(1)} at ${lv.label}${when}`);
+      else if (C.patAny) add("pat", pt.dir*0.5, `${pt.name[0].toUpperCase() + pt.name.slice(1)}${when}, not at a level (counts half)`);
+      else add("pat", 0, `${pt.name[0].toUpperCase() + pt.name.slice(1)}${when}, but not at a level, so it is not counted`);
+    }
+    if (!done) add("pat", 0, "No engulfing, hammer, shooting star or morning/evening star in the last 3 candles");
+  }
   const Z = C.sr, sa = I.atr[i];
   if (Z && sa){
     let sup = null, res = null;
@@ -1066,7 +1154,7 @@ function evalFactors(ctx){
   if (C.fg != null) add("fg", C.fg <= 20 ? 1 : C.fg >= 80 ? -1 : 0, `Fear & Greed ${C.fg} (alternative.me)${C.fg <= 20 ? ", extreme fear (contrarian long)" : C.fg >= 80 ? ", extreme greed (contrarian short)" : ""}`); else add("fg", null, "No sentiment data");
   return out;
 }
-const ruleText = c => [c.sel.mab ? `MA touch ${c.mabK} ATR` : "",c.lv === "atr" ? `stop ${c.stopK}× and Target 1 ${c.t1K}× ATR` : "S/R and Fibonacci levels for stop and targets", c.htfOnly ? "higher-timeframe trend filter" : "", c.adxMin ? `ADX at least ${c.adxMin}` : ""].filter(Boolean).join(", ");
+const ruleText = c => [c.sel.mab ? `MA touch ${c.mabK} ATR` : "",c.lv === "atr" ? `stop ${c.stopK}× and Target 1 ${c.t1K}× ATR` : "S/R and Fibonacci levels for stop and targets", c.patAny ? "patterns also away from levels" : "", c.htfOnly ? "higher-timeframe trend filter" : "", c.adxMin ? `ADX at least ${c.adxMin}` : ""].filter(Boolean).join(", ");
 function rulesHTML(tf){
   const c = cfgOf(tf), atr = c.lv === "atr", stp = (k, d) => `<button class="chip" data-r="${k}" data-d="${d}">${d < 0 ? "−" : "+"}</button>`;
   return `<div class="lbl">Stop and targets for ${tf === "1w" ? "1W" : tf}</div>
@@ -1076,6 +1164,9 @@ function rulesHTML(tf){
   <div class="lbl">MA bounce check</div>
   <div class="thr"><span>Touch within</span><button class="chip" data-r="mabK" data-d="-1">−</button><b>${c.mabK}</b><button class="chip" data-r="mabK" data-d="1">+</button><span>× ATR of the MA</span></div>
   <div class="sub">How close a candle's wick must come to the 50 or 200 MA to count as a touch. Smaller is stricter and gives fewer signals.</div>
+  <div class="lbl">Live candle and patterns</div>
+  <div class="chips in wrap"><button class="chip${c.live ? " on" : ""}" data-r="live">React to the live candle (Stoch RSI cross): ${c.live ? "On" : "Off"}</button><button class="chip${c.patAny ? " on" : ""}" data-r="patAny">Count patterns away from levels: ${c.patAny ? "On" : "Off"}</button></div>
+  <div class="sub">With the live candle on, a Stoch RSI cross shows up as soon as K is clearly past D, before the candle closes. It can disappear again if price turns. The backtest only sees closed candles. Patterns normally count only on a support, resistance, Fibonacci level or the 50/200 MA. With the second tick on, a pattern anywhere counts half a point.</div>
   <div class="lbl">Filters</div>
   <div class="chips in wrap"><button class="chip${c.htfOnly ? " on" : ""}" data-r="htfOnly">Only trade with the higher-timeframe trend: ${c.htfOnly ? "On" : "Off"}</button><button class="chip${c.adxMin ? " on" : ""}" data-r="adx">Skip when ADX is below: ${c.adxMin || "Off"}</button></div>`;
 }
@@ -1084,6 +1175,7 @@ function rulesBind(el, getTf, after){
     const b = e.target.closest("button"); if (!b || !b.dataset.r) return; const c = cfgOf(getTf()), r = b.dataset.r, q = v => Math.round(v*4)/4;
     if (r === "lv") c.lv = b.dataset.v; else if (r === "stopK") c.stopK = Math.min(4, Math.max(0.5, q(c.stopK + 0.25*(+b.dataset.d)))); else if (r === "t1K") c.t1K = Math.min(5, Math.max(0.5, q(c.t1K + 0.25*(+b.dataset.d))));
     else if (r === "mabK") c.mabK = Math.min(1.5, Math.max(0.05, Math.round((c.mabK + 0.05*(+b.dataset.d))*20)/20));
+    else if (r === "live") c.live = !c.live; else if (r === "patAny") c.patAny = !c.patAny;
     else if (r === "htfOnly") c.htfOnly = !c.htfOnly; else if (r === "adx") c.adxMin = c.adxMin === 0 ? 15 : c.adxMin === 15 ? 20 : c.adxMin === 20 ? 25 : 0;
     saveCfg(); after();
   };
@@ -1126,6 +1218,33 @@ function blockedBy(x, dir, htfPts, adx){
   if (x.adxMin > 0 && adx != null && adx < x.adxMin) return "ADX below " + x.adxMin;
   return "";
 }
+/* the trade plan is fixed when a BUY or SELL starts: entry range, stop and targets stay put while the signal lasts */
+const PLANS = (() => { const g = store.get("btc_plans", null); return g && typeof g === "object" ? g : {}; })();
+function dropPlan(){ if (PLANS[S.tf]){ delete PLANS[S.tf]; store.set("btc_plans", PLANS); } }
+function planFor(dir, a, cf){
+  const n = S.candles.length, i = n-2, I = S.I, ct = S.candles[i].time, old = PLANS[S.tf], sig = [cf.lv, cf.stopK, cf.t1K, S.srSnap].join("|");
+  if (old && old.dir === dir && old.sig === sig && ct >= old.ct && ct - old.ct <= 24*TFSEC[S.tf]) return old;
+  const long = dir === "BUY", c0 = S.candles[i].close, lv = levelsFor(long, c0, a, S.fib, S.sr, S.srSnap, cf);
+  let pick = null;
+  const consider = (price, label) => { const d = long ? c0 - price : price - c0; if (d >= 0.15*a && d <= a && (!pick || d < pick.d)) pick = {price, label, d}; };
+  (S.sr || []).forEach(z => { if (long ? z.hi < c0 : z.lo > c0) consider(long ? z.hi : z.lo, (long ? "support " : "resistance ") + fmt(z.mid, 0)); });
+  if (S.fib) S.fib.levels.forEach(l => { if ([0.382, 0.5, 0.618, 0.786].includes(l.r)) consider(l.price, "Fib " + l.r); });
+  [["MA 20", I.ma20[i]], ["MA 50", I.ma50[i]]].forEach(([nm, v]) => { if (v > 0) consider(v, nm); });
+  let lo, hi;
+  if (long){ lo = Math.max(pick ? pick.price : c0 - 0.3*a, Math.min(lv.sl + 0.4*a, c0 - 0.1*a)); hi = c0 + 0.25*a; }
+  else { hi = Math.min(pick ? pick.price : c0 + 0.3*a, Math.max(lv.sl - 0.4*a, c0 + 0.1*a)); lo = c0 - 0.25*a; }
+  const plan = {dir, tf:S.tf, ct, c0, a, lo, hi, sl:lv.sl, t1:lv.t1, t2:lv.t2, room:lv.room, blk:lv.blk, via:pick ? pick.label : "", sig};
+  PLANS[S.tf] = plan; store.set("btc_plans", PLANS); return plan;
+}
+function planStatus(p, e){
+  const long = p.dir === "BUY", past = long ? e - p.hi : p.lo - e, a = p.a;
+  if (long ? e <= p.sl : e >= p.sl) return {t:"Price has reached the stop level, so this plan has failed. Wait for a new signal.", c:"var(--dn)"};
+  if (long ? e >= p.t1 : e <= p.t1) return {t:"Target 1 has already been reached. Do not enter now.", c:"var(--dn)"};
+  if (past > 0.5*a) return {t:"Too late: price has moved " + (long ? "above" : "below") + " the range. Wait for a pullback into it.", c:"var(--dn)"};
+  if (past > 0) return {t:"Just " + (long ? "above" : "below") + " the entry range. Wait for a small pullback into it, or accept a slightly worse entry.", c:"var(--acc)"};
+  if (e >= p.lo && e <= p.hi) return {t:"Price is inside the entry range.", c:"var(--up)"};
+  return {t:"Price is " + (long ? "below" : "above") + " the entry range but has not reached the stop. Wait until it turns back.", c:"var(--acc)"};
+}
 function computeSignalCore(){
   if (S.candles.length < 210 || !S.I.ma50) return;
   const F = evalFactors(); S.factors = F; const n = S.candles.length, i = n-2, I = S.I;
@@ -1137,13 +1256,18 @@ function computeSignalCore(){
   $("sig-score").textContent = `Score ${sc > 0 ? "+" : ""}${sc} of ±${max} possible · needs ±${S.thr}${blockedTxt ? ` · ${rawDir} blocked: ${blockedTxt}` : ""}`;
   syncCfgUI();
   const a = I.atr[i], long = sc >= 0, e = S.candles[n-1].close;
-  const {sl, t1, t2, room, blk} = levelsFor(long, e, a, S.fib, S.sr, S.srSnap, cf);
-  $("s-entry").textContent = fmt(e, 0); $("s-sl").textContent = fmt(sl, 0); $("s-t1").textContent = fmt(t1, 0); $("s-t2").textContent = fmt(t2, 0);
-  $("s-rr").textContent = "1 : " + (Math.abs(t1-e)/Math.abs(e-sl)).toFixed(1) + " / " + (Math.abs(t2-e)/Math.abs(e-sl)).toFixed(1); $("s-atr").textContent = fmt(a, 0);
-  S.sig = {dir:dirTxt, sc, tf:S.tf, entry:e, sl, t1, t2};
+  const plan = dirTxt === "WAIT" ? null : planFor(dirTxt, a, cf); if (!plan) dropPlan();
+  const {sl, t1, t2, room, blk} = plan || levelsFor(long, e, a, S.fib, S.sr, S.srSnap, cf);
+  const ref = plan ? (plan.dir === "BUY" ? plan.hi : plan.lo) : e, base = plan ? plan.c0 : e;
+  $("s-entry").textContent = plan ? `${fmt(plan.lo, 0)} to ${fmt(plan.hi, 0)}` : fmt(e, 0); $("s-sl").textContent = fmt(sl, 0); $("s-t1").textContent = fmt(t1, 0); $("s-t2").textContent = fmt(t2, 0);
+  $("s-rr").textContent = "1 : " + (Math.abs(t1-ref)/Math.abs(ref-sl)).toFixed(1) + " / " + (Math.abs(t2-ref)/Math.abs(ref-sl)).toFixed(1); $("s-atr").textContent = fmt(a, 0);
+  S.sig = {dir:dirTxt, sc, tf:S.tf, entry:e, lo:plan ? plan.lo : null, hi:plan ? plan.hi : null, sl, t1, t2};
+  const pl = $("sig-plan");
+  if (plan){ const st = planStatus(plan, e); pl.innerHTML = `Plan fixed from the ${esc(fmtDT(plan.ct))} candle${plan.via ? ", pullback level " + esc(plan.via) : ""}. Risk/reward is measured from the ${plan.dir === "BUY" ? "top" : "bottom"} of the range.<br><b style="color:${st.c}">${esc(st.t)}</b>`; }
+  else pl.textContent = "";
   const rm = $("sig-room");
   if (dirTxt === "WAIT"){ rm.textContent = ""; }
-  else if (blk){ const R = Math.abs(e - sl), x = room/R; rm.textContent = `${long ? "Next resistance" : "Next support"} ${srDesc(blk)} is ${x.toFixed(1)}R away${x < 1 ? ". Little room, think twice." : "."}`; rm.style.color = x < 1 ? "var(--dn)" : "var(--mut)"; }
+  else if (blk){ const R = Math.abs(base - sl), x = room/R; rm.textContent = `${long ? "Next resistance" : "Next support"} ${srDesc(blk)} is ${x.toFixed(1)}R away${x < 1 ? ". Little room, think twice." : "."}`; rm.style.color = x < 1 ? "var(--dn)" : "var(--mut)"; }
   else { rm.textContent = `No ${long ? "resistance" : "support"} zone in the way.`; rm.style.color = "var(--mut)"; }
   renderSR();
   $("factors").innerHTML = F.map(f => {
@@ -1397,7 +1521,7 @@ async function showNote(title, body, tag, force){
   try { new Notification(title, {body, tag}); } catch(e){}
 }
 function notifySignal(s){
-  const title = `${s.dir} signal · BTC ${s.tf}`, body = `Entry ${fmt(s.entry,0)} · Stop ${fmt(s.sl,0)} · Targets ${fmt(s.t1,0)} / ${fmt(s.t2,0)} · Score ${s.sc > 0 ? "+" : ""}${s.sc}`;
+  const title = `${s.dir} signal · BTC ${s.tf}`, body = `Entry ${s.lo != null ? fmt(s.lo,0) + " to " + fmt(s.hi,0) : fmt(s.entry,0)} · Stop ${fmt(s.sl,0)} · Targets ${fmt(s.t1,0)} / ${fmt(s.t2,0)} · Score ${s.sc > 0 ? "+" : ""}${s.sc}`;
   toast(title + "\n" + body); showNote(title, body, "sig-" + s.tf);
 }
 function notifyExit(s, before){
@@ -1434,7 +1558,7 @@ async function applyWake(){
 
 /* ---------- backtest ---------- */
 const BC = () => cfgOf(BT.tf);
-const BT_BASE = ["ma","reg","htf","st","adx","macd","rsi","stoch","bb","vol","cvd","fib","sr","mab"];
+const BT_BASE = ["ma","reg","htf","st","adx","macd","rsi","stoch","bb","vol","cvd","fib","sr","mab","pat"];
 const BT_HIST = ["fund","usdt","fg"];
 const btCan = (id, av) => BT_BASE.includes(id) || !!(av && av[id]);
 const HTFSEC = Object.assign({"1M":2629800}, TFSEC);
@@ -1478,7 +1602,7 @@ function btPre(cs, I, hc, hdir, tf, st, hist){
     const hd = h >= 0 ? hdir[h] : null, fib = fibAt(cs, I.atr, j), a0 = I.atr[j];
     let Z = null;
     if (a0 > 0) Z = srZones(srRaw(cs, pv, a0, j, SR_LOOK), hpv && h >= 0 ? srRaw(hc, hpv, a0, h, SR_HLOOK) : [], htfName, fib, a0);
-    const ctx = {mabK:BC().mabK, cs, I, i:j, fib, sr:Z, htf: hd == null ? null : {tf:htfName, dir:hd},
+    const ctx = {mabK:BC().mabK, patAny:BC().patAny, cs, I, i:j, fib, sr:Z, htf: hd == null ? null : {tf:htfName, dir:hd},
       funding: hist && hist.fund ? stepAt(hist.fund, closeMs, 86400000) : null, glob: usdtGlob(hist && hist.usdt, closeMs), etf:null,
       fg: hist && hist.fg ? stepAt(hist.fg, closeMs, 172800000) : null};
     const pts = {}; evalFactors(ctx).forEach(f => { pts[f.id] = f.pts; });
@@ -1682,7 +1806,7 @@ async function btData(){
 }
 /* every check's points per candle; rebuilt only when a different history source has been loaded */
 function btPreFor(C, st){
-  const k = Object.keys(C.hist).filter(id => C.avail[id]).sort().join(",") + "|" + st + "|" + BC().mabK;
+  const k = Object.keys(C.hist).filter(id => C.avail[id]).sort().join(",") + "|" + st + "|" + BC().mabK + "|" + BC().patAny;
   if (!C.pre || C.preKey !== k){ C.pre = btPre(C.cs, C.I, C.hc, C.hdir, BT.tf, st, C.hist); C.preKey = k; }
   return C.pre;
 }
@@ -2091,9 +2215,12 @@ function buildUI(){
   const tfHtml = () => TFS.map(t => `<button class="chip${t === S.tf ? " on" : ""}" data-tf="${t}">${t === "1w" ? "1W" : t}</button>`).join("");
   const setTF = t => { if (t === S.tf) return; S.tf = t; store.set("btc_tf", t); syncCfgUI(); ["tfs","tfs2","tfs3"].forEach(id => [...$(id).children].forEach(b => b.classList.toggle("on", b.dataset.tf === t))); loadCandles().catch(fail); };
   ["tfs","tfs2","tfs3"].forEach(id => { $(id).innerHTML = tfHtml(); $(id).onclick = e => { const t = e.target.dataset.tf; if (t) setTF(t); }; });
-  const names = {ma:"MA 20/50/200", bb:"Bollinger", st:"Supertrend", fib:"Fibonacci", sr:"Support/Resistance", vol:"Volume", cvd:"CVD", rsi:"RSI", stoch:"StochRSI", macd:"MACD"};
-  $("inds").innerHTML = Object.keys(names).map(k => `<button class="chip${S.opts[k] ? " on" : ""}" data-k="${k}">${names[k]}</button>`).join("");
-  $("inds").onclick = e => { const k = e.target.dataset.k; if (!k) return; S.opts[k] = !S.opts[k]; e.target.classList.toggle("on", S.opts[k]); store.set("btc_opts", S.opts); draw(); };
+  const names = {ma:"MA 20/50/200", bb:"Bollinger", st:"Supertrend", pat:"Patterns", fib:"Fibonacci", sr:"Support/Resistance", vol:"Volume", cvd:"CVD", rsi:"RSI", stoch:"StochRSI", macd:"MACD"};
+  $("inds").innerHTML = `<button class="chip${S.crossMode ? " on" : ""}" id="crossBtn">\u271B Cross: ${S.crossMode ? "On" : "Off"}</button>` + Object.keys(names).map(k => `<button class="chip${S.opts[k] ? " on" : ""}" data-k="${k}">${names[k]}</button>`).join("");
+  $("crossX").onclick = () => clearCross();
+  $("inds").onclick = e => {
+    if (e.target.id === "crossBtn"){ S.crossMode = !S.crossMode; document.body.classList.toggle("crossmode", S.crossMode); e.target.classList.toggle("on", S.crossMode); e.target.textContent = "\u271B Cross: " + (S.crossMode ? "On" : "Off"); return; }
+    const k = e.target.dataset.k; if (!k) return; S.opts[k] = !S.opts[k]; e.target.classList.toggle("on", S.opts[k]); store.set("btc_opts", S.opts); draw(); };
   window.UI = {};
   const goTab = t => {
     [...$("nav").children].forEach(b => b.classList.toggle("on", b.dataset.t === t));
@@ -2117,7 +2244,7 @@ function buildUI(){
   $("cfgCopy").onclick = () => {
     const b = $("cfgCopy");
     if (b.dataset.arm){
-      const src = {...cfgOf(S.tf), sel:{...S.sel}}; TFS.forEach(t => { const c = cfgOf(t); Object.assign(c, {sel:{...src.sel}, thr:src.thr, mabK:src.mabK, lv:src.lv, stopK:src.stopK, t1K:src.t1K, htfOnly:src.htfOnly, adxMin:src.adxMin}); }); saveCfg();
+      const src = {...cfgOf(S.tf), sel:{...S.sel}}; TFS.forEach(t => { const c = cfgOf(t); Object.assign(c, {sel:{...src.sel}, thr:src.thr, mabK:src.mabK, lv:src.lv, stopK:src.stopK, t1K:src.t1K, htfOnly:src.htfOnly, adxMin:src.adxMin, live:src.live, patAny:src.patAny}); }); saveCfg();
       delete b.dataset.arm; b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy to all"; }, 1500); computeSignal(); syncBT();
     } else {
       b.dataset.arm = "1"; b.textContent = "Tap again: overwrite all";
