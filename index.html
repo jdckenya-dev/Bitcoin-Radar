@@ -82,6 +82,12 @@ canvas#spark{width:100%;height:150px;display:block;margin-top:10px;touch-action:
 #moodLabel{font-weight:700}
 .gauge{position:relative;height:12px;border-radius:6px;background:linear-gradient(90deg,#ef5350 0%,#8a5a5a 30%,#5b6b7c 50%,#3f8a80 70%,#26a69a 100%);margin:14px 0 6px}
 .gauge i{position:absolute;top:-5px;width:6px;height:22px;border-radius:3px;background:#fff;transform:translateX(-50%);box-shadow:0 0 0 2px #0b0f14}
+.wrow{display:flex;align-items:center;gap:10px;margin-top:10px}
+.wrow label{width:52px;font-weight:700;color:var(--mut)}
+.wrow input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:10px 12px;font-size:17px;font-variant-numeric:tabular-nums}
+.hideamt .wrow input{-webkit-text-security:disc;text-security:disc}
+.wchk{display:flex;gap:10px;align-items:center;margin-top:14px;font-size:14px}
+.wchk input{width:20px;height:20px;accent-color:#f7931a}
 .dgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 12px}
 .tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
 .tile>span{display:block;font-size:12px;color:var(--mut)}
@@ -90,7 +96,7 @@ canvas#spark{width:100%;height:150px;display:block;margin-top:10px;touch-action:
 .tile[data-go],.evt li[data-go]{cursor:pointer}
 .dgrid .tile:last-child:nth-child(odd){grid-column:1/-1}
 nav{display:flex;border-top:1px solid var(--line);background:var(--panel);padding-bottom:env(safe-area-inset-bottom,0)}
-nav button{flex:1;background:none;border:0;color:var(--mut);padding:12px 0;font-size:12px;font-weight:600}
+nav button{flex:1;min-width:0;background:none;border:0;color:var(--mut);padding:12px 0;font-size:11px;font-weight:600;white-space:nowrap}
 nav button.on{color:var(--acc)}
 .warn{font-size:11px;color:var(--mut);margin:6px 12px}
 #status{font-size:11px;color:var(--mut)}
@@ -135,6 +141,11 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
       <canvas id="spark"></canvas>
       <div class="sub">4h chart, last 10 days. Tap the line to read a price.</div>
     </div>
+    <div class="card" id="dWallet" data-go="wallet" style="display:none;cursor:pointer">
+      <div class="row between"><span class="sub">My crypto</span><span class="row" style="gap:8px"><span class="sub" id="dWChg"></span><button class="chip" id="dWEye" type="button">Hide</button></span></div>
+      <div class="dbig" id="dWTotal">--</div>
+      <div class="sub" id="dWSub"></div>
+    </div>
     <div class="card">
       <div class="row between"><b>Market mood</b><span id="moodLabel" class="neu">Loading…</span></div>
       <div class="gauge"><i id="gmark" style="left:50%"></i></div>
@@ -166,7 +177,7 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
     <div class="chips" id="inds"></div>
     <div class="crossbar" id="crossBar" style="display:none"><span id="crossTxt"></span><button class="chip" id="crossX" aria-label="Clear the cross">&#10005;</button></div>
     <div id="panes"></div>
-    <p class="warn">Drag sideways to pan, pinch to zoom. Tap the chart to place a cross: the price shows on the axis and the legend shows the change from the last price. Tap the same spot again to remove it. Turn on \u271B Cross to drag the cross around with one finger (the chart then stays still) and see the distance from where you first touched. Each panel has A (auto) / M (manual) for its price scale: in manual use − + ▲ ▼ or drag the price axis; double-tap the axis to go back to auto. Triangles mark Supertrend (10, 3) flips. Dashed lines are Fibonacci levels from the last 150 candles (gold = 0.618). Green and red bands are support and resistance zones: they are built from swing highs and lows and from the next higher timeframe, and the number shows how often price turned there. A gold mark on a band means a Fibonacci level sits inside it. Strong zones also get a price tag on the axis.</p>
+    <p class="warn">Drag sideways to pan, pinch to zoom. To measure, turn on &#10011; Cross: touch the chart and drag, and the cross follows your finger while the chart stays still. The bar above the chart shows the price, the time and the distance from where you first touched. Turn the button off to clear the cross and move the chart again. Each panel has A (auto) / M (manual) for its price scale: in manual use − + ▲ ▼ or drag the price axis; double-tap the axis to go back to auto. Triangles mark Supertrend (10, 3) flips. Dashed lines are Fibonacci levels from the last 150 candles (gold = 0.618). Green and red bands are support and resistance zones: they are built from swing highs and lows and from the next higher timeframe, and the number shows how often price turned there. A gold mark on a band means a Fibonacci level sits inside it. Strong zones also get a price tag on the axis.</p>
   </section>
 
   <section class="tab" id="t-sig">
@@ -265,6 +276,24 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
     </div>
   </section>
 
+  <section class="tab" id="t-wallet">
+    <div class="card">
+      <b>My holdings</b>
+      <div class="sub">Fill in what you own. The total follows the live BTC price. It is saved only on this phone and never sent anywhere.</div>
+      <div class="wrow"><label for="wBtc">BTC</label><input id="wBtc" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00"></div>
+      <div class="wrow"><label for="wUsdt">USDT</label><input id="wUsdt" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00"><button class="chip" id="wSign" type="button" aria-label="Switch between positive and negative">+ / &minus;</button></div>
+      <div class="sub">USDT can be negative, for example when you hold BTC on margin. Tap + / &minus; to flip the sign.</div>
+      <label class="wchk"><input type="checkbox" id="wShow"> <span>Show my total on the Dashboard</span></label>
+      <label class="wchk"><input type="checkbox" id="wHide"> <span>Hide amounts (shows dots instead of money)</span></label>
+    </div>
+    <div class="card">
+      <div class="sub">Total value</div>
+      <div class="dbig" id="wTotal">--</div>
+      <div class="sub" id="wChg"></div>
+      <ul class="r" id="wList"></ul>
+      <div class="sub" style="margin-top:8px">Values are in USDT, counted as dollars. The change uses the 24h move of BTC. This is an overview only and not connected to any exchange.</div>
+    </div>
+  </section>
   <section class="tab" id="t-news">
     <div class="card">
       <div class="row between"><b>Upcoming US events</b><span class="sub" id="evtTz"></span></div>
@@ -284,6 +313,7 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
   <button data-t="bt">Backtest</button>
   <button data-t="liq">Liquidity</button>
   <button data-t="news">News</button>
+  <button data-t="wallet">Wallet</button>
 </nav>
 
 <script>
@@ -956,7 +986,7 @@ function bindPlot(p){
     if (ptr.size === 2){ const [a, b] = [...ptr.values()]; pd = Math.abs(a.x - b.x); }
   });
   el.addEventListener("pointermove", e => {
-    if (!ptr.has(e.pointerId)){ if (e.pointerType === "mouse"){ setCross(p, rel(e), relY(e)); } return; }
+    if (!ptr.has(e.pointerId)){ if (e.pointerType === "mouse" && S.crossMode){ setCross(p, rel(e), relY(e)); } return; }
     const q = ptr.get(e.pointerId), dx = e.clientX - q.x; q.x = e.clientX;
     if (S.crossMode && ptr.size === 1){ setCross(p, rel(e), relY(e)); return; }
     if (ptr.size === 1){ if (Math.abs(e.clientX - sx) > 5) moved = true; if (moved){ V.start -= dx/V.bw; clampView(); draw(); } }
@@ -968,17 +998,9 @@ function bindPlot(p){
   const end = e => {
     if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId);
     if (S.crossMode) return;
-    if (e.type === "pointerup" && !moved && ptr.size === 0 && e.pointerType !== "mouse"){
-      const x = rel(e), y = relY(e); let same = false;
-      if (S.cross != null && S.crossPane === p.key && S.crossVal != null && p.range){
-        const cx = X(S.cross), cy = p.h - (S.crossVal - p.range.lo)/(p.range.hi - p.range.lo)*p.h;
-        same = Math.abs(cx - x) < 16 && Math.abs(cy - y) < 16;
-      }
-      if (same) clearCross(); else { S.anchor = null; setCross(p, x, y); }
-    }
   };
   el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
-  el.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") clearCross(); });
+  el.addEventListener("pointerleave", e => { if (e.pointerType === "mouse" && S.crossMode) clearCross(); });
   el.addEventListener("wheel", e => { if (e.ctrlKey || e.metaKey || e.shiftKey){ e.preventDefault(); zoomAt(Math.exp(-e.deltaY/300), rel(e)); } }, {passive:false});
 }
 function bindAxis(p){
@@ -2119,10 +2141,53 @@ function moodCalc(){
   let sw = 0, ss = 0; out.forEach(o => { sw += o.w; ss += o.v*o.w; });
   return {score:sw ? ss/sw*100 : null, comps:out};
 }
+/* wallet: amounts are typed in by the user, kept in this browser only. USDT may be negative (BTC held on margin) */
+const WAL = (() => { const g = store.get("btc_wallet", null); const w = g && typeof g === "object" ? g : {}; return {btc:Math.max(0, +w.btc || 0), usdt:Number.isFinite(+w.usdt) ? +w.usdt : 0, show:!!w.show, hide:!!w.hide}; })();
+const walNum = (s, neg) => { const t = String(s).replace(/\u2212/g, "-").replace(",", ".").trim(), v = parseFloat(t); return Number.isFinite(v) && (neg || v > 0) ? v : 0; };
+const walSave = () => store.set("btc_wallet", WAL);
+function renderWallet(){
+  const px = livePx(), bv = px != null ? WAL.btc*px : null, tot = bv != null ? bv + WAL.usdt : null, H = WAL.hide;
+  const p24 = S.t24 ? +S.t24.priceChangePercent : null, d24 = bv != null && p24 != null ? bv - bv/(1 + p24/100) : null;
+  const prev = tot != null && d24 != null ? tot - d24 : null, pc = prev != null && prev > 0 ? d24/prev*100 : null;
+  const money = v => v == null ? "--" : H ? "$\u2022\u2022\u2022\u2022" : (v < 0 ? "-$" : "$") + fmt(Math.abs(v), 2);
+  const btcTxt = (WAL.btc ? fmt(WAL.btc, 8).replace(/\.?0+$/, "") : "0") + " BTC", usdtTxt = (WAL.usdt < 0 ? "-" : "") + fmt(Math.abs(WAL.usdt), 2) + " USDT";
+  document.body.classList.toggle("hideamt", H);
+  if ($("wTotal")){
+    $("wTotal").textContent = money(tot); $("wTotal").style.color = tot != null && tot < 0 ? "var(--dn)" : "";
+    $("wChg").textContent = d24 != null && (WAL.btc > 0) ? `${H ? "" : (d24 >= 0 ? "+" : "-") + "$" + fmt(Math.abs(d24), 2)}${pc != null ? (H ? "" : " (") + pctS(pc) + (H ? "" : ")") : ""} in 24h` : "";
+    $("wChg").style.color = d24 == null ? "" : d24 >= 0 ? "var(--up)" : "var(--dn)";
+    const sh = v => tot > 0 ? (v/tot*100).toFixed(0) + "%" : "--", lev = WAL.usdt < 0 && tot > 0 && bv > 0 ? bv/tot : null;
+    $("wList").innerHTML = `<li><span>BTC<small>${H ? "\u2022\u2022\u2022\u2022 BTC" : esc(btcTxt)}${px != null ? " at $" + fmt(px, 2) : ""}</small></span><b>${money(bv)}${bv != null ? " \u00b7 " + sh(bv) : ""}</b></li>`
+      + `<li><span>USDT<small>${H ? "\u2022\u2022\u2022\u2022 USDT" : esc(usdtTxt)}${WAL.usdt < 0 ? " (borrowed)" : ""}</small></span><b${WAL.usdt < 0 ? ' class="sell"' : ""}>${money(WAL.usdt)}${bv != null ? " \u00b7 " + sh(WAL.usdt) : ""}</b></li>`
+      + (lev ? `<li><span>Leverage<small>BTC worth ${lev.toFixed(2)} times your total</small></span><b>${lev.toFixed(2)}x</b></li>` : "")
+      + (tot != null && tot <= 0 && (WAL.btc > 0 || WAL.usdt !== 0) ? `<li><span>Your total is at or below zero<small>The borrowed USDT is worth at least as much as your BTC.</small></span><b class="sell">!</b></li>` : "");
+  }
+  const dw = $("dWallet"); if (dw){
+    dw.style.display = WAL.show ? "" : "none";
+    if (WAL.show){
+      $("dWTotal").textContent = money(tot); $("dWTotal").style.color = tot != null && tot < 0 ? "var(--dn)" : "";
+      $("dWSub").textContent = H ? "Amounts hidden" : `${btcTxt} + ${usdtTxt}`;
+      $("dWChg").textContent = pc != null ? pctS(pc) + " 24h" : ""; $("dWChg").style.color = d24 == null ? "" : d24 >= 0 ? "var(--up)" : "var(--dn)";
+      $("dWEye").textContent = H ? "Show" : "Hide";
+    }
+  }
+}
+function walInit(){
+  if (!$("wBtc")) return;
+  $("wBtc").value = WAL.btc ? String(WAL.btc) : ""; $("wUsdt").value = WAL.usdt ? String(WAL.usdt) : ""; $("wShow").checked = WAL.show; $("wHide").checked = WAL.hide;
+  $("wBtc").oninput = () => { WAL.btc = walNum($("wBtc").value, false); walSave(); renderWallet(); };
+  $("wUsdt").oninput = () => { WAL.usdt = walNum($("wUsdt").value, true); walSave(); renderWallet(); };
+  $("wSign").onclick = () => { WAL.usdt = -WAL.usdt; $("wUsdt").value = WAL.usdt ? String(WAL.usdt) : ($("wUsdt").value.trim().startsWith("-") ? $("wUsdt").value.trim().slice(1) : "-" + $("wUsdt").value.trim()); walSave(); renderWallet(); };
+  $("wShow").onchange = () => { WAL.show = $("wShow").checked; walSave(); renderWallet(); };
+  $("wHide").onchange = () => { WAL.hide = $("wHide").checked; walSave(); renderWallet(); };
+  $("dWEye").onclick = e => { e.stopPropagation(); WAL.hide = !WAL.hide; $("wHide").checked = WAL.hide; walSave(); renderWallet(); };
+  renderWallet();
+}
 function renderDashPrice(){
   if (!$("dPrice")) return;
   const px = livePx(); if (px == null) return;
   $("dPrice").textContent = fmt(px, 2);
+  renderWallet();
   const t = S.t24;
   if (t){
     const p = +t.priceChangePercent; $("dChg").textContent = pctS(p) + " 24h"; $("dChg").style.color = p >= 0 ? "var(--up)" : "var(--dn)";
@@ -2219,7 +2284,7 @@ function buildUI(){
   $("inds").innerHTML = `<button class="chip${S.crossMode ? " on" : ""}" id="crossBtn">\u271B Cross: ${S.crossMode ? "On" : "Off"}</button>` + Object.keys(names).map(k => `<button class="chip${S.opts[k] ? " on" : ""}" data-k="${k}">${names[k]}</button>`).join("");
   $("crossX").onclick = () => clearCross();
   $("inds").onclick = e => {
-    if (e.target.id === "crossBtn"){ S.crossMode = !S.crossMode; document.body.classList.toggle("crossmode", S.crossMode); e.target.classList.toggle("on", S.crossMode); e.target.textContent = "\u271B Cross: " + (S.crossMode ? "On" : "Off"); return; }
+    if (e.target.id === "crossBtn"){ S.crossMode = !S.crossMode; document.body.classList.toggle("crossmode", S.crossMode); e.target.classList.toggle("on", S.crossMode); if (!S.crossMode) clearCross(); e.target.textContent = "\u271B Cross: " + (S.crossMode ? "On" : "Off"); return; }
     const k = e.target.dataset.k; if (!k) return; S.opts[k] = !S.opts[k]; e.target.classList.toggle("on", S.opts[k]); store.set("btc_opts", S.opts); draw(); };
   window.UI = {};
   const goTab = t => {
@@ -2228,8 +2293,10 @@ function buildUI(){
     document.body.classList.toggle("dash", t === "dash");
     const mn = document.querySelector("main"); if (mn) mn.scrollTop = 0;
     if (t === "dash"){ renderDash(); drawSpark(); }
+    if (t === "wallet") renderWallet();
     if (t === "liq"){ heatEnter(); drawLiqList(); } if (t === "chart") draw(); if (t === "news") renderEvents(); if (t === "bt") btEnter();
   };
+  walInit();
   $("nav").onclick = e => { const t = e.target.dataset.t; if (t) goTab(t); };
   document.addEventListener("click", e => { const g = e.target.closest && e.target.closest("[data-go]"); if (g) goTab(g.dataset.go); });
   $("spark").onclick = e => {
