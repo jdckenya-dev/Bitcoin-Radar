@@ -96,7 +96,7 @@ canvas#spark{width:100%;height:150px;display:block;margin-top:10px;touch-action:
 .tile[data-go],.evt li[data-go]{cursor:pointer}
 .dgrid .tile:last-child:nth-child(odd){grid-column:1/-1}
 nav{display:flex;border-top:1px solid var(--line);background:var(--panel);padding-bottom:env(safe-area-inset-bottom,0)}
-nav button{flex:1;min-width:0;background:none;border:0;color:var(--mut);padding:12px 0;font-size:11px;font-weight:600;white-space:nowrap}
+nav button{flex:1;min-width:0;background:none;border:0;color:var(--mut);padding:12px 0;font-size:10px;font-weight:600;white-space:nowrap;letter-spacing:-.2px}
 nav button.on{color:var(--acc)}
 .warn{font-size:11px;color:var(--mut);margin:6px 12px}
 #status{font-size:11px;color:var(--mut)}
@@ -243,9 +243,11 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
   </section>
 
   <section class="tab" id="t-trd">
+    <div class="chips" id="trdTfs"><button class="chip" data-tf="15m">15m</button><button class="chip" data-tf="1h">1h</button><button class="chip on" data-tf="4h">4h</button></div>
     <div class="card">
       <div class="sub" id="trd-tf">4h trading signals</div>
       <div class="big neu" id="trd-main">--</div>
+      <div class="sub" id="trd-warn" style="color:var(--acc)" hidden></div>
       <div class="sub" id="trd-score"></div>
       <div class="grid">
         <div><span>Entry</span><b id="trd-entry">--</b></div>
@@ -255,8 +257,8 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
       </div>
       <div class="sub" id="trd-plan" style="margin-top:8px"></div>
     </div>
-    <div class="card" id="trdList"><b>The 4h strategies</b><div class="sub">Loading…</div></div>
-    <div class="card"><b>1h and 15m</b><div class="sub" style="margin-top:4px">No tested edge. Every 1h and 15m strategy the team built (pullbacks, sweeps, squeezes, VWAP and structure setups, about 40 ideas) lost money or broke even on real data once trading costs were included, so this tab does not show signals for them. A signal that has not passed the tests would only look convincing. The 4h strategies above are the shortest timeframe with a measured, positive result.</div></div>
+    <div class="card" id="trdList"><b>Strategies</b><div class="sub">Loading…</div></div>
+    <div class="card" id="trdBtCard"><b>Backtest</b><div class="sub">Runs the strategies of the selected timeframe on all the history Binance gives for it and shows every trade on a chart, with a full report.</div><div class="row" style="margin-top:10px;gap:12px"><button class="runbtn" id="trdBtRun">Run backtest</button><span class="sub" id="trdBtSt"></span></div><div id="trdBtOut"></div></div>
   </section>
   <section class="tab" id="t-bt">
     <div class="card">
@@ -2228,7 +2230,7 @@ function alBtRender(R, out){
 
 /* EDGE ENGINE: bundled from the research bench. Same code that was walk-forward tested. */
 var TREDGE=(function(){
-var LIB;(function(){var module={exports:{}};var require=function(){return {}};
+var MODS={};var LIB;(function(){var module={exports:{}};var require=function(){return {}};
 'use strict';
 /* Shared research bench for the BTC signal team. Candle = {t (unix sec, open time), o, h, l, c, v, tb (taker buy base volume)}. All functions use only data up to index i. */
 const fs = require('fs'), zlib = require('zlib');
@@ -2286,11 +2288,11 @@ function makeCtx(data, tf){
    opts: {cost: per side fraction incl. slippage (default 0.0009), risk: equity fraction risked per trade (default 0.01), lev: max notional/equity (default 3), cool: candles pause after a stop (default 0), exitFn(i, pos)->true exits at the next open, oneAtATime true}
    Inside one candle the stop is checked before targets. Trades report R (after costs) and the equity multiple. */
 function simulate(cs, sigs, opts = {}){
-  const cost = opts.cost != null ? opts.cost : 0.0009, riskF = opts.risk != null ? opts.risk : 0.01, lev = opts.lev || 3, n = cs.length, from = opts.from || 0, to = Math.min(n - 1, opts.to != null ? opts.to : n - 1);
+  const cost = opts.cost != null ? opts.cost : 0.0009, costM = opts.costMaker != null ? opts.costMaker : cost, thru = opts.thru || 0, riskF = opts.risk != null ? opts.risk : 0.01, lev = opts.lev || 3, n = cs.length, from = opts.from || 0, to = Math.min(n - 1, opts.to != null ? opts.to : n - 1);
   let placed = 0, filled = 0; const trades = []; let pos = null, ord = null, pend = null, eq = 1, cool = -1; const eqCurve = new Array(n).fill(null), peakR = {p:1, dd:0};
   const finish = (px, j, why) => {
-    const legs = pos.legs.concat({f:pos.rem, x:px}); let gross = 0, cst = 0, fx = 0, ft = 0;
-    for (const l of legs){ gross += l.f*(l.x - pos.e)*pos.d; cst += l.f*(pos.e + l.x)*cost; ft += l.f; }
+    const legs = pos.legs.concat({f:pos.rem, x:px, c:why === 'target' ? costM : cost}); let gross = 0, cst = 0, fx = 0, ft = 0;
+    for (const l of legs){ gross += l.f*(l.x - pos.e)*pos.d; cst += l.f*(pos.e*pos.ce + l.x*(l.c != null ? l.c : cost)); ft += l.f; }
     const R = (gross - cst)/pos.risk, notional = Math.min(lev, riskF*pos.e/pos.risk); const ret = (gross - cst)/pos.e*notional; // fraction of equity
     eq *= 1 + ret; trades.push({d:pos.d, i0:pos.i0, i1:j, e:pos.e, x:px, R, ret, why, setup:pos.setup, bars:j - pos.i0}); if (why === 'stop') cool = j + (opts.cool || 0); pos = null;
   };
@@ -2300,16 +2302,16 @@ function simulate(cs, sigs, opts = {}){
     if (ord && !pos){
       const d = ord.d; let fill = null;
       if (ord.mkt) fill = c.o*(1 + d*(opts.slip || 0));
-      else if (d > 0){ if (c.o <= ord.lp) fill = c.o; else if (c.l <= ord.lp) fill = ord.lp; } else { if (c.o >= ord.lp) fill = c.o; else if (c.h >= ord.lp) fill = ord.lp; }
+      else if (d > 0){ if (c.o <= ord.lp) fill = c.o; else if (c.l <= ord.lp*(1 - thru)) fill = ord.lp; } else { if (c.o >= ord.lp) fill = c.o; else if (c.h >= ord.lp*(1 + thru)) fill = ord.lp; }
       if (fill == null){ const gone = ord.tp1 != null && (d > 0 ? c.h >= ord.tp1 : c.l <= ord.tp1) || (d > 0 ? c.l <= ord.sl : c.h >= ord.sl); if (gone || j - ord.i0 >= ord.fillBars) ord = null; }
-      else { const risk = (fill - ord.sl)*d, a = ord.atr || 0; if (risk > 0 && (!a || (risk >= (ord.rmin || 0)*a && risk <= (ord.rmax || 1e9)*a))) pos = {d, e:fill, sl:ord.sl, tp1:ord.tp1, tp2:ord.tp2, risk, rem:1, legs:[], i0:j, hit1:false, best:fill, part:ord.part == null ? 0.5 : ord.part, trailK:ord.trailK, trailNow:ord.trailNow, atr:ord.atr, mb:ord.maxBars || 1e9, setup:ord.setup}, filled++; ord = null; }
+      else { const risk = (fill - ord.sl)*d, a = ord.atr || 0; if (risk > 0 && (!a || (risk >= (ord.rmin || 0)*a && risk <= (ord.rmax || 1e9)*a))) pos = {d, ce:ord.mkt ? cost : costM, e:fill, sl:ord.sl, tp1:ord.tp1, tp2:ord.tp2, risk, rem:1, legs:[], i0:j, hit1:false, best:fill, part:ord.part == null ? 0.5 : ord.part, trailK:ord.trailK, trailNow:ord.trailNow, atr:ord.atr, mb:ord.maxBars || 1e9, setup:ord.setup}, filled++; ord = null; }
     }
     if (pos){
       const d = pos.d;
       if (d > 0 ? c.l <= pos.sl : c.h >= pos.sl){ const moved = d*(pos.sl - pos.e) > 0; finish(d > 0 ? Math.min(pos.sl, c.o) : Math.max(pos.sl, c.o), j, pos.hit1 || (pos.trailNow && moved) ? (moved ? 'trail' : 'be') : 'stop'); }
       else {
         const hit = px => d > 0 ? c.h >= px : c.l <= px;
-        if (!pos.hit1 && pos.tp1 != null && hit(pos.tp1)){ if (pos.part >= 1) finish(pos.tp1, j, 'target'); else { pos.legs.push({f:pos.part, x:pos.tp1}); pos.rem = 1 - pos.part; pos.hit1 = true; } }
+        if (!pos.hit1 && pos.tp1 != null && hit(pos.tp1)){ if (pos.part >= 1) finish(pos.tp1, j, 'target'); else { pos.legs.push({f:pos.part, x:pos.tp1, c:costM}); pos.rem = 1 - pos.part; pos.hit1 = true; } }
         if (pos && pos.hit1 && pos.trailK == null && pos.tp2 != null && hit(pos.tp2)) finish(pos.tp2, j, 'target');
         if (pos){
           pos.best = d > 0 ? Math.max(pos.best, c.c) : Math.min(pos.best, c.c);
@@ -2326,7 +2328,8 @@ function simulate(cs, sigs, opts = {}){
   }
   const open = pos ? {d:pos.d, e:pos.e, sl:pos.sl, i0:pos.i0, risk:pos.risk, hit1:pos.hit1, atr:pos.atr, tp1:pos.tp1, trailK:pos.trailK} : null;
   if (pos) finish(cs[to].c, to, 'end');
-  return {trades, eq, eqCurve, placed, filled, open};
+  const pending = ord ? {d:ord.d, lp:ord.lp, mkt:ord.mkt, sl:ord.sl, tp1:ord.tp1, i0:ord.i0, atr:ord.atr} : null;
+  return {trades, eq, eqCurve, placed, filled, open, pending};
 }
 /* ---------- metrics ---------- */
 function metrics(trades, cs, from, to, tfSec){
@@ -2359,8 +2362,61 @@ function synth(n, sec = 3600, seed = 1, vol = 0.004){ let s = seed; const rnd = 
 module.exports = {TFSEC, loadData, col, sma, ema, rma, tr, atr, rsi, adx, bb, macd, stoch, donchian, supertrend, vwapSession, cvd, rollRank, roc, bundle, htfIndex, fundAt, HTFMAP, makeCtx, simulate, metrics, hodlDD, combos, walkForward, synth};
 
 LIB=module.exports;})();
-var M={};
-(function(){var module={exports:{}};var require=function(){return LIB};
+MODS["../lib.js"]=LIB;
+(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
+'use strict';
+/* Shared helpers for the h1_ modules. Everything uses only candles <= i and CLOSED 4h candles (ctx.htf.idx[i]). */
+const MINSTOP = 0.01;   // stops narrower than 1.0% of entry are widened to 1.0% (or the setup is skipped, see each module)
+// 4h bias: +1 up (ema50 > ema200 and ema50 rising over the last 6 closed 4h candles), -1 down, 0 none
+function bias4h(ctx, i){
+  if (!ctx.htf) return 0; const h = ctx.htf.idx[i], H = ctx.htf.I; if (h < 6 || H.ema200[h] == null || H.ema50[h - 6] == null) return 0;
+  const up = H.ema50[h] > H.ema200[h] && H.ema50[h] > H.ema50[h - 6], dn = H.ema50[h] < H.ema200[h] && H.ema50[h] < H.ema50[h - 6];
+  return up ? 1 : dn ? -1 : 0;
+}
+function adx4h(ctx, i){ if (!ctx.htf) return null; const h = ctx.htf.idx[i]; return h < 0 ? null : ctx.htf.I.adx[h]; }
+// taker delta ratio over bars (i-n, i]: (buy - sell)/volume, in [-1, 1]
+function delta(cs, i, n){ let d = 0, v = 0; for (let j = Math.max(0, i - n + 1); j <= i; j++){ d += 2*cs[j].tb - cs[j].v; v += cs[j].v; } return v > 0 ? d/v : 0; }
+// swing pivot confirmed at candle i (pivot candle j = i-k, k candles each side). Returns {j, hi, lo} flags; uses candles <= i only.
+function pivotAt(cs, i, k){
+  const j = i - k; if (j < k) return {j, hi:false, lo:false}; let hi = true, lo = true;
+  for (let m = 1; m <= k; m++){ if (!(cs[j].h > cs[j-m].h && cs[j].h >= cs[j+m].h)) hi = false; if (!(cs[j].l < cs[j-m].l && cs[j].l <= cs[j+m].l)) lo = false; }
+  return {j, hi, lo};
+}
+// stop: widen to MINSTOP; returns null if farther than maxFrac or maxAtr*atr
+function fixStop(dir, entry, sl, a, maxAtr){ let r = (entry - sl)*dir; if (r <= 0) return null; if (r < MINSTOP*entry){ sl = entry - dir*MINSTOP*entry; r = MINSTOP*entry; } return r > maxAtr*a ? null : sl; }
+module.exports = {MINSTOP, bias4h, adx4h, delta, pivotAt, fixStop};
+
+MODS["_h1util"]=module.exports;})();
+(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
+'use strict';
+/* Shared helpers for the m15_ modules (underscore prefix: ignored by tournament/leakcheck). All causal. */
+const L = require('../lib.js');
+const hourOf = t => Math.floor(t/3600)%24, dayOf = t => Math.floor(t/86400);
+/* 4h candles built from COMPLETE buckets of 16 closed 15m candles. c4[m].ci = 15m index of the last member (the candle at whose close the 4h candle closes);
+   idx4[i] = last 4h candle with ci <= i (-1 if none). Nothing after i is ever visible at i. */
+function build4h(cs){
+  const c4 = [], idx4 = new Array(cs.length).fill(-1); let cur = null;
+  for (let i = 0; i < cs.length; i++){
+    const b = Math.floor(cs[i].t/14400)*14400, x = cs[i];
+    if (!cur || cur.t !== b){ cur = {t:b, o:x.o, h:x.h, l:x.l, c:x.c, v:x.v, tb:x.tb, si:i, ci:i, n:1}; c4.push(cur); }
+    else { cur.h = Math.max(cur.h, x.h); cur.l = Math.min(cur.l, x.l); cur.c = x.c; cur.v += x.v; cur.tb += x.tb; cur.ci = i; cur.n++; }
+  }
+  // keep only buckets that are complete; the last (possibly open) bucket is complete only if it has 16 members
+  const full = c4.filter(b => b.n === 16);
+  let m = -1; for (let i = 0; i < cs.length; i++){ while (m + 1 < full.length && full[m+1].ci <= i) m++; idx4[i] = m; }
+  const cl = full.map(b => b.c), I4 = {e21:L.ema(cl, 21), e55:L.ema(cl, 55), atr:L.atr(full, 14)};
+  return {c4:full, idx4, I4};
+}
+/* 4h trend bias at 15m candle i: +1 / -1 / 0, from closed 4h candles only */
+function bias4(B, i){ const m = B.idx4[i]; if (m < 0) return 0; const a = B.I4.e21[m], b = B.I4.e55[m]; if (a == null || b == null) return 0; const c = B.c4[m].c; return a > b && c > b ? 1 : a < b && c < b ? -1 : 0; }
+/* 1h trend from the last closed 1h candle: EMA50 vs EMA200 */
+function bias1(ctx, i){ const h = ctx.htf; if (!h) return 0; const k = h.idx[i]; if (k < 0) return 0; const a = h.I.ema50[k], b = h.I.ema200[k]; if (a == null || b == null) return 0; const c = h.cs[k].c; return a > b && c > a ? 1 : a < b && c < a ? -1 : 0; }
+function atr1h(ctx, i){ const h = ctx.htf; if (!h) return null; const k = h.idx[i]; return k < 0 ? null : h.I.atr[k]; }
+const dratio = x => x.v > 0 ? (2*x.tb - x.v)/x.v : 0;
+module.exports = {hourOf, dayOf, build4h, bias4, bias1, atr1h, dratio};
+
+MODS["_m15util"]=module.exports;})();
+(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
 'use strict';
 // Buy the dip / sell the rip inside an established trend: regime = close vs 200d MA and 50d EMA vs 200d MA; trigger = RSI washout then reclaim of EMA20.
 const L = require('../lib.js');
@@ -2390,8 +2446,8 @@ module.exports = {
   }
 };
 
-M["tf_pullback"]=module.exports;})();
-(function(){var module={exports:{}};var require=function(){return LIB};
+MODS["tf_pullback"]=module.exports;})();
+(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
 'use strict';
 // Fast/slow EMA cross with price-vs-slow regime. Asymmetric: long in bull regime, short only if sh=1 and clearly down, else flat.
 const L = require('../lib.js');
@@ -2423,8 +2479,8 @@ module.exports = {
     return (i, pos) => f[i] != null && sl[i] != null && (pos.d > 0 ? f[i] < sl[i] : f[i] > sl[i]); }
 };
 
-M["tf_ma_regime"]=module.exports;})();
-(function(){var module={exports:{}};var require=function(){return LIB};
+MODS["tf_ma_regime"]=module.exports;})();
+(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
 'use strict';
 // Donchian breakout ensemble (20/50/100 days), chandelier trail, channel exit, optional 200d regime filter.
 const L = require('../lib.js');
@@ -2454,8 +2510,8 @@ module.exports = {
   exitFn: (cs, I, P, ctx) => { const ch = don(cs, 10*spb(ctx.tf)); return (i, pos) => pos.d > 0 ? ch.lo[i] != null && cs[i].c < ch.lo[i] : ch.hi[i] != null && cs[i].c > ch.hi[i]; }
 };
 
-M["tf_donchian_ens"]=module.exports;})();
-(function(){var module={exports:{}};var require=function(){return LIB};
+MODS["tf_donchian_ens"]=module.exports;})();
+(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
 'use strict';
 // Volatility-clustering expansion bar: true range >= m x ATR (of the previous bar), close in the outer 25% of the bar, taker-flow agreeing,
 // preceded by a calm market (ATR percentile of previous bar <= 0.5, i.e. expansion out of low vol, not continuation of a spike).
@@ -2482,8 +2538,8 @@ module.exports = {
   }
 };
 
-M["bo_atr_expansion"]=module.exports;})();
-(function(){var module={exports:{}};var require=function(){return LIB};
+MODS["bo_atr_expansion"]=module.exports;})();
+(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
 'use strict';
 /* pb_failed_break: trap/sweep pullback. In an HTF uptrend, price pokes below the last confirmed swing low (stops resting there) and CLOSES back above it within w candles -> long at close;
    mirrored for shorts. Stop beyond the sweep extreme (>= 1.3 ATR). Target prior swing extreme (half), trail. Folklore-adjacent (liquidity sweep) but cheap to test. */
@@ -2515,149 +2571,248 @@ module.exports = {
   }
 };
 
-M["pb_failed_break"]=module.exports;})();
-(function(){var module={exports:{}};var require=function(){return LIB};
+MODS["pb_failed_break"]=module.exports;})();
+(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
 'use strict';
-// Supertrend flips as entries, filtered by higher-timeframe 200 MA regime (and optional ADX), exit on opposite flip.
-const L = require('../lib.js');
-const cache = new WeakMap();
-function get(cs, key, fn){ let m = cache.get(cs); if (!m){ m = new Map(); cache.set(cs, m); } if (!m.has(key)) m.set(key, fn()); return m.get(key); }
+/* h1_impulse_pb: 4h-trend impulse leg that broke structure; resting LIMIT at the 50% / 61.8% retracement of the leg, stop beyond the leg origin, half off at 1.5R, trail the rest. */
+const L = require('../lib.js'), U = require('./_h1util.js');
 module.exports = {
-  id: 'tf_supertrend', tfs: ['4h', '1d', '1h'],
-  desc: 'Supertrend(n,m) flip with HTF (1d) price-vs-200MA regime filter and optional ADX>20; exit on opposite flip; ATR trail',
-  grid: {n:[10, 20], m:[3, 4], htf:[0, 1], adx:[0, 20]},
+  id: 'h1_impulse_pb', tfs: ['1h'],
+  desc: '4h-trend impulse leg with BOS and positive taker delta; limit at 50/61.8% retracement; stop beyond confirmed leg origin; 1.5R partial then trail',
+  grid: {ret: [0.5, 0.618], k: [3, 5]},
   signals(cs, I, P, ctx){
-    const st = get(cs, 'st' + P.n + '_' + P.m, () => L.supertrend(cs, P.n, P.m)), n = cs.length, out = new Array(n).fill(null);
-    const H = ctx.htf, hc = H ? H.I.c : null;
-    const reg = i => { // +1 / -1 / 0 : last CLOSED higher-timeframe candle vs its 200 MA (own-timeframe 200 MA when no htf)
-      if (H){ const h = H.idx[i]; if (h < 0 || H.I.ma200[h] == null) return 0; return hc[h] > H.I.ma200[h] ? 1 : -1; }
-      return I.ma200[i] == null ? 0 : cs[i].c > I.ma200[i] ? 1 : -1; };
-    for (let i = 260; i < n - 1; i++){
-      const a = I.atr[i], c = cs[i].c, d = st.dir[i]; if (!a || d == null || st.dir[i-1] == null || d === st.dir[i-1]) continue;
-      if (P.adx && !(I.adx[i] > P.adx)) continue;
-      if (P.htf && reg(i) !== d) continue;
-      out[i] = {dir:d, entry:'mkt', sl:st.line[i], tp1:null, tp2:null, trailK:P.m + 1, trailNow:true, atr:a, rmin:1, rmax:12, setup:'st_flip'};
-    }
-    return out;
-  },
-  exitFn: (cs, I, P) => { const st = get(cs, 'st' + P.n + '_' + P.m, () => L.supertrend(cs, P.n, P.m)); return (i, pos) => st.dir[i] != null && st.dir[i] !== pos.d; }
-};
-
-M["tf_supertrend"]=module.exports;})();
-(function(){var module={exports:{}};var require=function(){return LIB};
-'use strict';
-// Crabel NR-n / inside-bar compression: bar i-1 has the narrowest range of the last n bars (and i-2 not an expansion...), and bar i closes beyond bar i-1's high/low.
-// Market entry on the confirming close (no intrabar stop orders in the simulator); stop = opposite side of the compression bar (clamped by rmin/rmax); 2R partial, trail.
-const L = require('../lib.js');
-module.exports = {
-  id: 'bo_nr7_inside', tfs: ['4h', '1d'],
-  desc: 'NR4/NR7 compression bar then close beyond its range; stop on the other side; filter: ATR percentile not extreme, trade with 50-bar MA slope optional off',
-  grid: {nr: [4, 7], tp: [2, 3]},
-  signals(cs, I, P, ctx){
-    const out = new Array(cs.length).fill(null); let last = -99;
-    for (let i = 260; i < cs.length - 1; i++){
-      const a = I.atr[i], k = cs[i - 1], x = cs[i];
-      if (!a || I.atrP[i] == null || I.atrP[i] > 0.95 || i - last < 3) continue;
-      const rk = k.h - k.l; let nr = true; for (let j = i - P.nr; j < i - 1; j++) if (cs[j].h - cs[j].l <= rk) nr = false;
-      if (!nr) continue;
-      let dir = 0; if (x.c > k.h && x.c > x.o) dir = 1; else if (x.c < k.l && x.c < x.o) dir = -1;
-      if (!dir) continue;
-      if (Math.abs(x.c - x.o) < 0.4 * a || x.v < I.vol[i]) continue;      // decisive breakout bar, at least average volume
-      const sl = dir > 0 ? k.l - 0.1 * a : k.h + 0.1 * a, risk = Math.abs(x.c - sl);
-      out[i] = {dir, entry: 'mkt', sl, tp1: x.c + dir * P.tp * risk, tp2: null, part: 0.5, trailK: 3, trailNow: false, atr: a, maxBars: 40, rmin: 1, rmax: 3.5, setup: 'nr' + P.nr};
-      last = i;
+    const n = cs.length, out = new Array(n).fill(null), k = P.k; let highs = [], lows = [];     // confirmed pivots {j, p}
+    for (let i = 0; i < n - 1; i++){
+      const pv = U.pivotAt(cs, i, k); if (pv.hi) highs.push({j:pv.j, p:cs[pv.j].h}); if (pv.lo) lows.push({j:pv.j, p:cs[pv.j].l});
+      const a = I.atr[i]; if (i < 260 || a == null) continue;
+      const b = U.bias4h(ctx, i); if (!b) continue;
+      const dirs = [];
+      // pivot of the impulse END was confirmed exactly now (candle i); the order is placed at this close
+      if (b > 0 && pv.hi && highs.length >= 2){ const H = highs[highs.length-1], H0 = highs[highs.length-2]; if (H.p > H0.p){ const O = lows.filter(x => x.j > H0.j && x.j < H.j).sort((x, y) => x.p - y.p)[0]; if (O) dirs.push({d:1, end:H, org:O}); } }
+      if (b < 0 && pv.lo && lows.length >= 2){ const H = lows[lows.length-1], H0 = lows[lows.length-2]; if (H.p < H0.p){ const O = highs.filter(x => x.j > H0.j && x.j < H.j).sort((x, y) => y.p - x.p)[0]; if (O) dirs.push({d:-1, end:H, org:O}); } }
+      for (const s of dirs){
+        const leg = Math.abs(s.end.p - s.org.p), ep = s.end.p - s.d*P.ret*leg, sl0 = s.org.p - s.d*0.25*a;
+        if (leg < 3*a || (cs[i].c - ep)*s.d <= 0 || (cs[i].c - sl0)*s.d <= 0) continue;          // leg too small, or price already retraced past the level
+        if (U.delta(cs, s.end.j, s.end.j - s.org.j + 1)*s.d <= 0) continue;                       // impulse must carry taker flow in its direction
+        if ((ep - sl0)*s.d < U.MINSTOP*ep || (ep - sl0)*s.d > 4*a*1.5) continue;                  // skip tight stops (cost share), skip huge ones
+        const R = (ep - sl0)*s.d;
+        out[i] = {dir:s.d, entry:ep, sl:sl0, tp1:ep + s.d*1.5*R, tp2:null, part:0.5, trailK:3, trailNow:false, atr:a, fillBars:24, maxBars:72, rmin:0, rmax:6, setup:'impulse_pb'};
+        break;
+      }
     }
     return out;
   }
 };
 
-M["bo_nr7_inside"]=module.exports;})();
+MODS["h1_impulse_pb"]=module.exports;})();
+(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
+'use strict';
+/* h1_confluence: rare, scored 1h entry. Required: 4h bias and a rejection of the 1h EMA50 (or SMA100) zone (low into the zone, close back beyond it).
+   Score (1 point each): 4h ADX>20, intact 1h structure (higher low / lower high), taker delta of last 4 bars with the trade, funding not crowded against the trade (90-day percentile), Fear&Greed not extreme against the trade.
+   Fires only at score >= S. LIMIT slightly better than the close, stop beyond the last 8 bars (min 1%), 1.5R partial, trail. */
+const L = require('../lib.js'), U = require('./_h1util.js');
+module.exports = {
+  id: 'h1_confluence', tfs: ['1h'],
+  desc: 'scored confluence (4h trend, ADX, structure, taker delta, funding, F&G) at a 1h EMA50/SMA100 rejection; limit entry; fires rarely',
+  grid: {S: [3, 4, 5], zone: ['ema50', 'ma100']},
+  signals(cs, I, P, ctx){
+    const n = cs.length, out = new Array(n).fill(null), W = 720; let highs = [], lows = [], last = -99;
+    const fa = ctx.fundArr, Z = P.zone === 'ema50' ? I.ema50 : I.ma100;
+    for (let i = 0; i < n - 1; i++){
+      const pv = U.pivotAt(cs, i, 3); if (pv.hi) highs.push(cs[pv.j].h); if (pv.lo) lows.push(cs[pv.j].l);
+      const a = I.atr[i], z = Z[i]; if (i < 260 || a == null || z == null || i - last < 12) continue; const b = U.bias4h(ctx, i); if (!b) continue; const x = cs[i];
+      const trig = b > 0 ? x.l <= z + 0.25*a && x.c > z && x.c > x.o : x.h >= z - 0.25*a && x.c < z && x.c < x.o; if (!trig) continue;
+      let s = 0; const ad = U.adx4h(ctx, i); if (ad != null && ad > 20) s++;
+      if (lows.length >= 2 && highs.length >= 2 && (b > 0 ? lows[lows.length-1] > lows[lows.length-2] : highs[highs.length-1] < highs[highs.length-2])) s++;
+      if (U.delta(cs, i, 4)*b > 0.02) s++;
+      if (fa[i] != null){ let k = 0, t = 0; for (let j = i - W; j < i; j += 8){ if (fa[j] != null){ t++; if (fa[j] <= fa[i]) k++; } } const pr = t > 10 ? k/t : 0.5; if (b > 0 ? pr < 0.8 : pr > 0.2) s++; }
+      const fg = ctx.fngArr[i]; if (fg != null && (b > 0 ? fg < 75 : fg > 25)) s++;
+      if (s < P.S) continue;
+      let ext = b > 0 ? Infinity : -Infinity; for (let j = i - 7; j <= i; j++) ext = b > 0 ? Math.min(ext, cs[j].l) : Math.max(ext, cs[j].h);
+      const ep = x.c - b*0.3*a, sl = U.fixStop(b, ep, ext - b*0.25*a, a, 4); if (sl == null) continue; const R = (ep - sl)*b; last = i;
+      out[i] = {dir:b, entry:ep, sl, tp1:ep + b*1.5*R, tp2:null, part:0.5, trailK:3, trailNow:false, atr:a, fillBars:4, maxBars:60, rmin:0, rmax:6, setup:'conf' + s};
+    }
+    return out;
+  }
+};
+
+MODS["h1_confluence"]=module.exports;})();
+(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
+'use strict';
+const L = require('../lib.js'), U = require('./_m15util.js');
+/* 15m rejection candle at anchored VWAP (anchor = last confirmed 4h swing low/high) inside a 4h+1h trend; resting limit at the trigger candle's midpoint (never beyond AVWAP). */
+const K4 = 2;   // 4h pivot confirmation bars each side (confirmed 8h after the pivot bar closes)
+module.exports = {
+  id: 'm15_pullval', tfs: ['15m'],
+  desc: '15m rejection at anchored VWAP (from 4h swing) in 4h+1h trend; limit at max(AVWAP, trigger-candle midpoint), stop >=0.8%, 2-3R',
+  grid: {tpR:[2, 3], touch:[1, 1.5], dlt:[0, 1]},   // dlt=1 also requires taker delta of the trigger candle in trade direction; stop floor 0.8% fixed
+  signals(cs, I, P, ctx){
+    const n = cs.length, out = new Array(n).fill(null), B = U.build4h(cs), c4 = B.c4;
+    // prefix sums for anchored VWAP (typical price x volume)
+    const cpv = new Array(n), cv = new Array(n); let sp = 0, sv = 0; for (let i = 0; i < n; i++){ sp += (cs[i].h + cs[i].l + cs[i].c)/3*cs[i].v; sv += cs[i].v; cpv[i] = sp; cv[i] = sv; }
+    // confirmed 4h pivots: pivot at j is known once candle j+K4 has closed
+    const pl = [], ph = [];   // arrays of 4h indices
+    for (let j = K4; j < c4.length - K4; j++){ let lo = true, hi = true; for (let q = 1; q <= K4; q++){ if (c4[j-q].l <= c4[j].l || c4[j+q].l <= c4[j].l) lo = false; if (c4[j-q].h >= c4[j].h || c4[j+q].h >= c4[j].h) hi = false; } if (lo) pl.push(j); if (hi) ph.push(j); }
+    let cool = -1;
+    for (let i = 300; i < n - 1; i++){
+      const m = B.idx4[i]; if (m < 0 || i < cool) continue;
+      const c = cs[i], a15 = I.atr[i], a1 = U.atr1h(ctx, i); if (!a15 || !a1) continue;
+      const b4 = U.bias4(B, i), b1 = U.bias1(ctx, i), dir = b4 === b1 ? b4 : 0; if (!dir) continue;
+      // last pivot (of the needed type) with j + K4 <= m  (confirmed)
+      const arr = dir > 0 ? pl : ph; let pj = -1; for (let q = arr.length - 1; q >= 0; q--) if (arr[q] + K4 <= m){ pj = arr[q]; break; } if (pj < 0) continue;
+      const a0 = c4[pj].si; if (i - a0 < 32) continue;
+      const av = (cpv[i] - (a0 ? cpv[a0-1] : 0))/(cv[i] - (a0 ? cv[a0-1] : 0));
+      const piv = dir > 0 ? c4[pj].l : c4[pj].h;
+      // structure intact: price has not traded beyond the pivot since the anchor; and has recently been >=0.75 ATR(1h) away from AVWAP on the trend side
+      let broken = false, away = false; for (let q = Math.max(a0, i - 96); q <= i; q++){ if (dir > 0 ? cs[q].l < piv : cs[q].h > piv) broken = true; if (q < i - 1 && dir*(((dir > 0 ? cs[q].h : cs[q].l)) - av) >= 0.75*a1) away = true; } if (broken || !away) continue;
+      const rng = c.h - c.l; if (rng <= 0) continue;
+      const touch = dir > 0 ? c.l <= av + P.touch*a15 : c.h >= av - P.touch*a15, reclaim = dir > 0 ? c.c > av && c.c > c.o : c.c < av && c.c < c.o;
+      const wick = dir > 0 ? (Math.min(c.o, c.c) - c.l)/rng : (c.h - Math.max(c.o, c.c))/rng, dr = U.dratio(c);
+      if (!touch || !reclaim || wick < 0.2 || (P.dlt && dir*dr <= 0)) continue;
+      let ext = dir > 0 ? Infinity : -Infinity; for (let q = i - 15; q <= i; q++) ext = dir > 0 ? Math.min(ext, cs[q].l) : Math.max(ext, cs[q].h);
+      const entry = dir > 0 ? Math.max(av, (c.h + c.l)/2) : Math.min(av, (c.h + c.l)/2), sl = dir > 0 ? Math.min(ext - 0.25*a15, av - 0.5*a15 - 0.25*a15, entry - 1.5*a1) : Math.max(ext + 0.25*a15, av + 0.75*a15, entry + 1.5*a1), risk = (entry - sl)*dir;
+      if (risk < 0.008*entry || risk > 3*a1) continue;
+      if (dir*(c.c - entry) < 0) continue;   // limit must rest on the pullback side of price
+      out[i] = {dir, entry, sl, tp1:entry + dir*P.tpR*risk, tp2:null, part:1, atr:a15, fillBars:4, maxBars:96, setup:'avwap_rej', costR:0.0012*entry/risk};
+      cool = i + 4;
+    }
+    return out;
+  }
+};
+
+MODS["m15_pullval"]=module.exports;})();
+var M={};["tf_pullback","tf_ma_regime","tf_donchian_ens","bo_atr_expansion","pb_failed_break","h1_impulse_pb","h1_confluence","m15_pullval"].forEach(function(k){M[k]=MODS[k]});
 return {L:LIB,M:M};
 })();
 
-/* ================= TRADING TAB: 4h strategies that passed the walk-forward tests ================= */
-const TR_STRATS = {
-  "4h":[
+/* ================= TRADING TAB ================= */
+const TR_CFG = {
+  "4h":{ok:true, want:4600, htf:"1d", htfWant:1000, btWant:14000, start:1210, strats:[
     {id:"tf_pullback", P:{rt:35, m:3, sh:0}, name:"Trend pullback", how:"Stop trails 3 ATR under the highest close. Time stop after 10 days.", st:{n:26, win:39, avgR:0.51, pf:2.0}},
     {id:"tf_ma_regime", P:{fast:50, slow:100, m:3, sh:0}, name:"Moving-average regime", how:"Leave when the fast average crosses back under the slow one, or the trailing stop is hit.", st:{n:26, win:35, avgR:0.27, pf:1.6}},
     {id:"tf_donchian_ens", P:{m:3, vote:1, reg:1}, name:"Channel breakout", how:"Leave on a close under the 10-day low, or when the trailing stop is hit.", st:{n:30, win:43, avgR:0.22, pf:1.5}},
     {id:"bo_atr_expansion", P:{m:1.5, trail:2.5}, name:"Volatility expansion", how:"Trailing stop 2.5 ATR under the highest close.", st:{n:84, win:37, avgR:0.19, pf:1.3}},
-    {id:"pb_failed_break", P:{k:5, w:3, trail:3}, name:"Failed breakdown, with the trend", how:"Trailing stop 3 ATR. Half is taken at the previous swing.", st:{n:59, win:39, avgR:0.19, pf:1.3}}
-  ]
+    {id:"pb_failed_break", P:{k:5, w:3, trail:3}, name:"Failed breakdown, with the trend", how:"Trailing stop 3 ATR. Half is taken at the previous swing.", st:{n:59, win:39, avgR:0.19, pf:1.3}}]},
+  "1h":{ok:false, want:3000, htf:"4h", htfWant:700, btWant:15000, start:400, strats:[
+    {id:"h1_impulse_pb", P:{ret:0.5, k:5}, name:"Impulse pullback (limit order)", how:"Resting limit order at the 50% retracement of the last impulse. Half off at 1.5R, then trail.", st:{n:41, win:42, avgR:-0.06, pf:0.9}},
+    {id:"h1_confluence", P:{S:4, zone:"ema50"}, name:"Confluence rejection (limit order)", how:"Limit order at the 1h average after 4 of 5 conditions agree with the 4h trend.", st:{n:74, win:41, avgR:-0.14, pf:0.78}}]},
+  "15m":{ok:false, want:6000, htf:"1h", htfWant:1600, btWant:20000, start:800, strats:[
+    {id:"m15_pullval", P:{tpR:2, touch:1.5, dlt:0}, name:"Pullback to value (limit order)", how:"Limit order after a rejection candle at the anchored VWAP, inside the 1h and 4h trend. Target 2R.", st:{n:39, win:41, avgR:0.02, pf:1.04}}]}
 };
-const TRD = {cache:null, busy:false, last:null, err:null};
+const TRD = {tf:"4h", cache:{}, busy:{}, last:{}, err:{}};
+try { const q = localStorage.getItem("btc_trtf"); if (q && TR_CFG[q]) TRD.tf = q; } catch(e){}
 const trConv = x => ({t:x.time, o:x.open, h:x.high, l:x.low, c:x.close, v:x.vol || 0, tb:x.tb || 0});
-async function trLoad(tf){
-  const done = a => { if (a.length && (a[a.length-1].time + TFSEC[tf])*1000 > Date.now()) a.pop(); return a; };
-  const cs = done(await fetchHist(tf, tf === "4h" ? 4600 : 1500));
-  let hcs = null; if (tf === "4h"){ const a = await fetchHist("1d", 1000); a.length && (a[a.length-1].time + 86400)*1000 > Date.now() && a.pop(); hcs = a; }
+async function trLoad(tf, want, hwant){
+  const done = (a, t) => { if (a.length && (a[a.length-1].time + TFSEC[t])*1000 > Date.now()) a.pop(); return a; }, C = TR_CFG[tf];
+  const cs = done(await fetchHist(tf, want || C.want), tf), hcs = done(await fetchHist(C.htf, hwant || C.htfWant), C.htf);
   return {cs, hcs, t:cs[cs.length-1].time};
 }
 function trEval(tf, D){
-  const L = TREDGE.L, cs = D.cs.map(trConv), sec = TFSEC[tf], n = cs.length, lastC = cs[n-1];
+  const L = TREDGE.L, C = TR_CFG[tf], cs = D.cs.map(trConv), sec = TFSEC[tf], n = cs.length, lastC = cs[n-1];
   cs.push({t:lastC.t + sec, o:lastC.c, h:lastC.c, l:lastC.c, c:lastC.c, v:0, tb:0});
-  const I = L.bundle(cs), data = {tf:{}, funding:[], fng:[]}; data.tf[tf] = cs; if (D.hcs) data.tf[L.HTFMAP[tf]] = D.hcs.map(trConv);
-  const ctx = L.makeCtx(data, tf), spb = {"4h":6, "1d":1}[tf], start = Math.max(260, 200*spb + 10), rows = [], all = [];
-  for (const def of TR_STRATS[tf]){
-    const S = TREDGE.M[def.id], row = {def, state:"flat"};
+  const I = L.bundle(cs), data = {tf:{}, funding:[], fng:[]}; data.tf[tf] = cs; data.tf[C.htf] = D.hcs.map(trConv);
+  const ctx = L.makeCtx(data, tf), start = Math.min(C.start, n - 50), rows = [], all = [];
+  for (const def of C.strats){
+    const S = TREDGE.M[def.id], row = {def, state:"flat", trades:[]};
     try {
-      const sigs = S.signals(cs, I, def.P, ctx), so = Object.assign({cost:0.0009, from:260, to:n}, S.simOpts || {}, S.exitFn ? {exitFn:S.exitFn(cs, I, def.P, ctx)} : {}), r = L.simulate(cs, sigs, so), lt = r.trades[r.trades.length-1];
-      r.trades.forEach(t => { if (t.i0 >= start) all.push(t); });
+      const sigs = S.signals(cs, I, def.P, ctx), so = Object.assign({cost:0.0009, costMaker:0.0003, thru:0.0002, from:260, to:n}, S.simOpts || {}, S.exitFn ? {exitFn:S.exitFn(cs, I, def.P, ctx)} : {}), r = L.simulate(cs, sigs, so), lt = r.trades[r.trades.length-1];
+      r.trades.forEach(t => { if (t.i0 >= start){ t.sid = def.id; all.push(t); row.trades.push(t); } });
       if (r.open){ row.state = r.open.i0 === n ? "enter" : "hold"; row.pos = r.open; }
+      else if (r.pending && r.pending.i0 >= n - 1 && r.pending.lp != null){ row.state = "pending"; row.pos = {d:r.pending.d, lp:r.pending.lp, sl:r.pending.sl, tp1:r.pending.tp1}; }
       else if (lt && lt.i1 === n && lt.why !== "end"){ row.state = "exit"; row.why = lt.why; row.pos = {d:lt.d, e:lt.e}; }
-      if (lt) row.lastT = lt;
     } catch(e){ row.err = String(e && e.message || e); }
     rows.push(row);
   }
   all.sort((a, b) => a.i1 - b.i1); let eq = 1, pk = 1, dd = 0; all.forEach(t => { eq *= 1 + t.ret; pk = Math.max(pk, eq); dd = Math.max(dd, 1 - eq/pk); });
   const yrs = (cs[n-1].t - cs[start].t)/31557600, hodl = cs[n-1].c/cs[start].c - 1; let hp = cs[start].c, hdd = 0; for (let j = start; j < n; j++){ hp = Math.max(hp, cs[j].c); hdd = Math.max(hdd, 1 - cs[j].c/hp); }
-  return {tf, rows, price:lastC.c, atr:I.atr[n-1], n, t:lastC.t, rep:{trades:all.length, ret:eq - 1, dd, yrs, hodl, hdd}};
+  return {tf, cs, rows, all, start, price:lastC.c, n, t:lastC.t, rep:{trades:all.length, ret:eq - 1, dd, yrs, hodl, hdd}};
 }
 function trVerdict(E){
-  const en = E.rows.filter(r => r.state === "enter"), ho = E.rows.filter(r => r.state === "hold"), ex = E.rows.filter(r => r.state === "exit");
-  const dirs = new Set(en.map(r => r.pos.d)); let dir = "WAIT", big = "WAIT", cls = "neu";
-  if (en.length && dirs.size === 1){ dir = en[0].pos.d > 0 ? "BUY" : "SELL"; big = dir; cls = dir === "BUY" ? "buy" : "sell"; }
-  else if (en.length){ big = "CONFLICT"; }
+  const g = s => E.rows.filter(r => r.state === s), en = g("enter"), pe = g("pending"), ho = g("hold"), ex = g("exit"), lead = en[0] || pe[0];
+  let big = "WAIT", cls = "neu";
+  if (lead){ const d = lead.pos.d; big = (en.length ? "" : "LIMIT ") + (d > 0 ? "BUY" : "SELL"); cls = d > 0 ? "buy" : "sell"; if (new Set((en.length ? en : pe).map(r => r.pos.d)).size > 1){ big = "CONFLICT"; cls = "neu"; } }
   else if (ho.length){ const hd = new Set(ho.map(r => r.pos.d)); big = hd.size > 1 ? "MIXED" : hd.has(1) ? "HOLD LONG" : "HOLD SHORT"; cls = hd.size > 1 ? "neu" : hd.has(1) ? "buy" : "sell"; }
-  else if (ex.length){ big = "EXIT"; }
-  return {dir, big, cls, en, ho, ex};
+  else if (ex.length) big = "EXIT";
+  return {big, cls, en, pe, ho, ex, lead};
 }
-const trState = r => ({enter:"new signal", hold:"in trade", exit:"exit now", flat:"waiting"})[r.state];
-
+const trState = r => ({enter:"new signal", pending:"order set", hold:"in trade", exit:"exit now", flat:"waiting"})[r.state];
 function trRender(){
-  const E = TRD.cache && TRD.cache.E, el = $("trd-main"); if (!el) return;
+  const tf = TRD.tf, C = TR_CFG[tf], el = $("trd-main"); if (!el) return; const E = TRD.cache[tf] && TRD.cache[tf].E;
+  [...$("trdTfs").children].forEach(b => b.classList.toggle("on", b.dataset.tf === tf));
   const clr = () => { ["trd-entry", "trd-sl", "trd-risk", "trd-size"].forEach(id => { $(id).textContent = "--"; }); $("trd-plan").textContent = ""; };
-  if (!E){ el.textContent = "…"; el.className = "big neu"; $("trd-tf").textContent = "4h trading signals"; $("trd-score").textContent = TRD.err ? "Could not load the history: " + TRD.err : "Loading the 4h history the strategies need…"; clr(); return; }
-  const V = trVerdict(E), e = E.price; el.textContent = V.big; el.className = "big " + V.cls; $("trd-tf").textContent = `4h, last closed candle ${fmtDT(E.t)}`; clr();
-  if (V.en.length){
-    const p = V.en[0].pos, risk = Math.abs(e - p.sl), qty = 100/risk;
-    $("trd-score").textContent = `${V.en.length} of ${TR_STRATS["4h"].length} strategies fired: ${V.en.map(r => r.def.name).join(", ")}`;
+  $("trd-warn").hidden = C.ok; $("trd-warn").innerHTML = C.ok ? "" : `<b>Experimental, not validated.</b> On real data these ${tf} strategies did not beat zero after costs (best average ${C.strats.reduce((m, s) => Math.max(m, s.st.avgR), -9) > 0 ? "+" : ""}${C.strats.reduce((m, s) => Math.max(m, s.st.avgR), -9)}R per trade, unseen data). Treat any signal here as a paper-trading idea, not as a tested edge. Do not risk real money on it.`;
+  if (!E){ el.textContent = "…"; el.className = "big neu"; $("trd-tf").textContent = tf + " trading signals"; $("trd-score").textContent = TRD.err[tf] ? "Could not load the history: " + TRD.err[tf] : "Loading the " + tf + " history the strategies need…"; clr(); $("trdList").innerHTML = ""; return; }
+  const V = trVerdict(E), e = E.price, ex = !C.ok; el.textContent = (ex && V.lead ? "EXPERIMENTAL " : "") + V.big; el.className = "big " + (ex ? "neu" : V.cls); $("trd-tf").textContent = `${tf}, last closed candle ${fmtDT(E.t)}`; clr();
+  const lead = V.lead;
+  if (lead && V.en.length){
+    const p = lead.pos, risk = Math.abs(e - p.sl), qty = 100/risk;
+    $("trd-score").textContent = `${V.en.length} of ${C.strats.length} strategies fired: ${V.en.map(r => r.def.name).join(", ")}`;
     $("trd-entry").textContent = fmt(e, 0); $("trd-sl").textContent = fmt(p.sl, 0); $("trd-risk").textContent = (risk/e*100).toFixed(1) + "%"; $("trd-size").textContent = qty.toFixed(3) + " BTC";
-    $("trd-plan").innerHTML = `Enter at market now or at the next candle open. Stop ${fmt(p.sl, 0)}. There is no fixed target: ${esc(V.en[0].def.how)} Size shown is for risking 1% of a $10,000 account (${fmt(qty*e, 0)} USD of BTC). Risk 0.5% to 1% per signal, and less if several strategies fire together.`;
+    $("trd-plan").innerHTML = `Enter at market now or at the next candle open. Stop ${fmt(p.sl, 0)}. There is no fixed target: ${esc(lead.def.how)} Size shown is for risking 1% of a $10,000 account (${fmt(qty*e, 0)} USD of BTC). Risk 0.5% to 1% per signal, and less if several strategies fire together.`;
+  } else if (lead){
+    const p = lead.pos, risk = Math.abs(p.lp - p.sl), qty = 100/risk;
+    $("trd-score").textContent = `${lead.def.name} placed a limit order. It only counts if price reaches the level within the next few candles; otherwise cancel it.`;
+    $("trd-entry").textContent = fmt(p.lp, 0); $("trd-sl").textContent = fmt(p.sl, 0); $("trd-risk").textContent = (risk/p.lp*100).toFixed(1) + "%"; $("trd-size").textContent = qty.toFixed(3) + " BTC";
+    $("trd-plan").innerHTML = `Place a ${p.d > 0 ? "buy" : "sell"} limit order at ${fmt(p.lp, 0)} with the stop at ${fmt(p.sl, 0)}. ${esc(lead.def.how)} Size shown is for risking 1% of a $10,000 account.`;
   } else if (V.ho.length){
     const p = V.ho[0].pos; $("trd-entry").textContent = fmt(p.e, 0); $("trd-sl").textContent = fmt(p.sl, 0);
-    $("trd-score").textContent = `${V.ho.length} strateg${V.ho.length > 1 ? "ies would be" : "y would be"} in a trade now. Raise the stop to the value shown at each 4h close.`;
-    $("trd-plan").innerHTML = `This is a replay of a trade the strategy would have taken (entered ${esc(fmtDT(E.t + (p.i0 - (E.n - 1))*TFSEC["4h"]))} at about ${fmt(p.e, 0)}). If you did not take that signal, do not enter now: wait for a new one.`;
+    $("trd-score").textContent = `${V.ho.length} strateg${V.ho.length > 1 ? "ies would be" : "y would be"} in a trade now. Raise the stop to the value shown at each ${tf} close.`;
+    $("trd-plan").innerHTML = `This is a replay of a trade the strategy would have taken (entered ${esc(fmtDT(E.t + (p.i0 - (E.n - 1))*TFSEC[tf]))} at about ${fmt(p.e, 0)}). If you did not take that signal, do not enter now: wait for a new one.`;
   } else if (V.ex.length) $("trd-score").textContent = "A strategy just closed its trade. Exit now if you were following it.";
-  else $("trd-score").textContent = "None of the tested strategies has a setup right now. Waiting is the correct position.";
-  const rep = E.rep;
-  $("trdList").innerHTML = `<b>The 4h strategies</b><ul class="r" style="margin-top:6px">` + E.rows.map(r => { const d = r.def, s = d.st, c = r.state === "enter" ? (r.pos.d > 0 ? "buy" : "sell") : r.state === "exit" ? "sell" : "neu"; return `<li><span>${esc(d.name)}<small>Tested on unseen data: ${s.n} trades, ${s.win}% won, average ${s.avgR > 0 ? "+" : ""}${s.avgR}R, profit factor ${s.pf}. ${esc(d.how)}${r.state === "hold" ? " Stop now " + fmt(r.pos.sl, 0) + "." : ""}${r.err ? " Error: " + esc(r.err) : ""}</small></span><b class="${c}">${r.state === "enter" ? (r.pos.d > 0 ? "BUY" : "SELL") : r.state === "hold" ? (r.pos.d > 0 ? "long" : "short") : trState(r)}</b></li>`; }).join("") + `</ul>
-    <div class="lbl" style="margin-top:12px">Tested on unseen data (May 2024 to Aug 2026, costs included)</div>
-    <ul class="r"><li><span>All five strategies together, 1% risk per trade<small>Holding BTC: +28%, worst drop 53%</small></span><b class="buy">+65%, drop 17%</b></li><li><span>Trades<small>Average per trade, 95% range</small></span><b>225, +0.24R (−0.03 to +0.52)</b></li></ul>
-    <div class="sub" style="margin-top:8px"><b>Replay on the ${rep.yrs.toFixed(1)} years loaded in the app:</b> the five together made ${(rep.ret*100).toFixed(0)}% with a worst drop of ${(rep.dd*100).toFixed(0)}% over ${rep.trades} trades. Holding made ${(rep.hodl*100).toFixed(0)}% with ${(rep.hdd*100).toFixed(0)}%. The settings were picked on similar data, so the replay is optimistic.</div>
-    <div class="sub" style="margin-top:8px">Honest limits: this is 225 trades over 2.3 years, and the range still includes zero, so the edge is not proven. These five were chosen after seeing which worked, which flatters the numbers. Expect about 6 of 10 trades to lose and long quiet spells. It is a swing system with a few signals a month, not a scalping system.</div>`;
+  else $("trd-score").textContent = "None of the strategies has a setup right now. Waiting is the correct position.";
+  const rep = E.rep, rows = E.rows.map(r => { const d = r.def, s = d.st, c = r.state === "enter" || r.state === "pending" ? (r.pos.d > 0 ? "buy" : "sell") : r.state === "exit" ? "sell" : "neu"; return `<li><span>${esc(d.name)}<small>Walk-forward on unseen data: ${s.n} trades, ${s.win}% won, average ${s.avgR > 0 ? "+" : ""}${s.avgR}R, profit factor ${s.pf}. ${esc(d.how)}${r.state === "hold" ? " Stop now " + fmt(r.pos.sl, 0) + "." : ""}${r.err ? " Error: " + esc(r.err) : ""}</small></span><b class="${c}">${r.state === "enter" ? (r.pos.d > 0 ? "BUY" : "SELL") : r.state === "pending" ? (r.pos.d > 0 ? "limit buy" : "limit sell") : r.state === "hold" ? (r.pos.d > 0 ? "long" : "short") : trState(r)}</b></li>`; }).join("");
+  const proof = C.ok ? `<div class="lbl" style="margin-top:12px">Tested on unseen data (May 2024 to Aug 2026, costs included)</div><ul class="r"><li><span>All five together, 1% risk per trade<small>Holding BTC: +28%, worst drop 53%</small></span><b class="buy">+65%, drop 17%</b></li><li><span>Trades<small>Average per trade, 95% range</small></span><b>225, +0.24R (−0.03 to +0.52)</b></li></ul><div class="sub" style="margin-top:8px">Honest limits: 225 trades over 2.3 years, and the range still includes zero, so the edge is not proven. These five were chosen after seeing which worked, which flatters the numbers. Expect about 6 of 10 trades to lose and long quiet spells.</div>` : `<div class="sub" style="margin-top:10px">Honest limits: on ${tf}, every idea the team tried (about 40) lost money or broke even once costs were included. Limit orders also tend to fill when price moves against you. Use this only to watch and learn.</div>`;
+  $("trdList").innerHTML = `<b>The ${tf} strategies</b><ul class="r" style="margin-top:6px">${rows}</ul>${proof}<div class="sub" style="margin-top:8px"><b>Replay on the ${rep.yrs.toFixed(1)} years loaded in the app:</b> ${rep.trades} trades, ${(rep.ret*100).toFixed(0)}% with a worst drop of ${(rep.dd*100).toFixed(0)}%. Holding BTC: ${(rep.hodl*100).toFixed(0)}% with ${(rep.hdd*100).toFixed(0)}%. Settings were picked on similar data, so this is optimistic.</div>`;
 }
-async function trEnsure(){
-  if (TRD.busy) return; const latest = Math.floor(Date.now()/14400000)*14400 - 14400, c = TRD.cache; if (c && c.D.t >= latest) return; TRD.busy = true;
+async function trEnsure(tf){
+  tf = tf || TRD.tf; if (TRD.busy[tf]) return; const sec = TFSEC[tf], latest = Math.floor(Date.now()/(sec*1000))*sec - sec, c = TRD.cache[tf]; if (c && c.D.t >= latest) return; TRD.busy[tf] = true;
   try {
-    const D = await trLoad("4h"); await new Promise(r => setTimeout(r, 30)); const E = trEval("4h", D), prev = TRD.last; TRD.cache = {D, E}; TRD.err = null; TRD.last = {}; E.rows.forEach(r => { TRD.last[r.def.id] = r.state; });
-    if (prev && typeof showNote === "function") E.rows.forEach(r => { if (r.state === "enter" && prev[r.def.id] !== "enter") showNote(`${r.pos.d > 0 ? "BUY" : "SELL"} signal · BTC 4h`, `${r.def.name}: entry about ${fmt(E.price, 0)}, stop ${fmt(r.pos.sl, 0)}.`, "trd-" + r.def.id + "-" + E.t); else if (r.state === "exit" && prev[r.def.id] !== "exit") showNote("Exit · BTC 4h", `${r.def.name}: close the trade now.`, "trdx-" + r.def.id + "-" + E.t); });
-  } catch(e){ TRD.err = String(e && e.message || e); }
-  TRD.busy = false; trRender();
+    const D = await trLoad(tf); await new Promise(r => setTimeout(r, 30)); const E = trEval(tf, D), prev = TRD.last[tf]; TRD.cache[tf] = {D, E}; TRD.err[tf] = null; TRD.last[tf] = {}; E.rows.forEach(r => { TRD.last[tf][r.def.id] = r.state; });
+    if (prev && TR_CFG[tf].ok && typeof showNote === "function") E.rows.forEach(r => { if (r.state === "enter" && prev[r.def.id] !== "enter") showNote(`${r.pos.d > 0 ? "BUY" : "SELL"} signal · BTC ${tf}`, `${r.def.name}: entry about ${fmt(E.price, 0)}, stop ${fmt(r.pos.sl, 0)}.`, "trd-" + r.def.id + "-" + E.t); else if (r.state === "exit" && prev[r.def.id] !== "exit") showNote(`Exit · BTC ${tf}`, `${r.def.name}: close the trade now.`, "trdx-" + r.def.id + "-" + E.t); });
+  } catch(e){ TRD.err[tf] = String(e && e.message || e); }
+  TRD.busy[tf] = false; if (tf === TRD.tf) trRender();
 }
 function trEnter(){ trRender(); trEnsure(); }
-setInterval(() => { if (document.getElementById("t-trd") && document.getElementById("t-trd").classList.contains("on")) trEnsure(); }, 60000);
+function trSetTf(tf){ if (!TR_CFG[tf]) return; TRD.tf = tf; try { localStorage.setItem("btc_trtf", tf); } catch(e){} $("trdBtOut").innerHTML = ""; $("trdBtSt").textContent = ""; trRender(); trEnsure(); }
+setInterval(() => { const t = document.getElementById("t-trd"); if (t && t.classList.contains("on")) trEnsure(); }, 60000);
+/* ---- backtest ---- */
+async function trBtRun(){
+  const btn = $("trdBtRun"), st = $("trdBtSt"), out = $("trdBtOut"), tf = TRD.tf, C = TR_CFG[tf]; if (btn.disabled) return; btn.disabled = true; out.innerHTML = "";
+  try {
+    st.textContent = `Loading ${tf} history…`; const D = await trLoad(tf, C.btWant, Math.ceil(C.btWant*TFSEC[tf]/TFSEC[C.htf]) + 300);
+    st.textContent = "Testing…"; await new Promise(r => setTimeout(r, 30)); const E = trEval(tf, D); trBtRender(E, out); st.textContent = `Data up to the ${tf} close of ${fmtDT(D.t)}.`;
+  } catch(e){ st.textContent = "Could not run: " + (e && e.message || e); }
+  btn.disabled = false;
+}
+function trBtRender(E, out){
+  const cs = E.cs, n = E.n, t0 = E.start, t1 = n - 1, R = E.rep, trs = E.all, pct = (v, d = 0) => (v*100).toFixed(d) + "%", sg = v => (v >= 0 ? "+" : "") + pct(v), dt = i => fmtDT(cs[i].t), kf = v => v >= 1000 ? (v/1000) + "k" : String(v);
+  const eq = new Array(n).fill(1); let cur = 1, k = 0; for (let i = t0; i < n; i++){ while (k < trs.length && trs[k].i1 <= i){ cur *= 1 + trs[k].ret; k++; } eq[i] = cur; } const hd = cs.map((x, i) => i >= t0 ? x.c/cs[t0].c : 1);
+  const wins = trs.filter(t => t.R > 0), losses = trs.filter(t => t.R <= 0), gw = wins.reduce((s, t) => s + t.R, 0), gl = -losses.reduce((s, t) => s + t.R, 0), avgR = trs.length ? trs.reduce((s, t) => s + t.R, 0)/trs.length : 0, pf = gl > 0 ? gw/gl : 0;
+  const per = E.rows.map(r => { const a = r.trades, w = a.filter(t => t.R > 0).length, av = a.length ? a.reduce((s, t) => s + t.R, 0)/a.length : 0; return `<tr><td>${esc(r.def.name)}</td><td>${a.length}</td><td>${a.length ? Math.round(w/a.length*100) : 0}%</td><td class="${av > 0 ? "buy" : "sell"}">${av > 0 ? "+" : ""}${av.toFixed(2)}R</td></tr>`; }).join("");
+  const yrs = {}; trs.forEach(t => { const y = new Date(cs[Math.min(t.i1, n-1)].t*1000).getUTCFullYear(); yrs[y] = (yrs[y] || 1)*(1 + t.ret); });
+  const yrRows = Object.keys(yrs).sort().map(y => `<li><span>${y}</span><b class="${yrs[y] >= 1 ? "buy" : "sell"}">${sg(yrs[y] - 1)}</b></li>`).join("");
+  const tr = trs.slice().reverse().slice(0, 150).map(t => `<tr><td>${esc(dt(t.i0))}</td><td>${t.d > 0 ? "long" : "short"}</td><td>${fmt(t.e, 0)}</td><td>${fmt(t.x, 0)}</td><td>${esc(t.why)}</td><td class="${t.R > 0 ? "buy" : "sell"}">${t.R > 0 ? "+" : ""}${t.R.toFixed(2)}R</td></tr>`).join("");
+  out.innerHTML = `<div class="grid" style="margin-top:10px"><div><span>Strategies, total</span><b class="${R.ret >= R.hodl ? "buy" : ""}">${sg(R.ret)}</b></div><div><span>Holding BTC, total</span><b>${sg(R.hodl)}</b></div><div><span>Strategies, worst drop</span><b>${pct(R.dd)}</b></div><div><span>Holding, worst drop</span><b>${pct(R.hdd)}</b></div><div><span>Trades</span><b>${trs.length}</b></div><div><span>Won / average</span><b>${trs.length ? pct(wins.length/trs.length) : "--"} / ${avgR > 0 ? "+" : ""}${avgR.toFixed(2)}R</b></div></div>
+    <div class="sub" style="margin-top:8px">${R.yrs.toFixed(1)} years, from ${esc(dt(t0))} to ${esc(dt(t1))}. Profit factor ${pf.toFixed(2)}. Costs: ${E.tf === "4h" ? "0.09% market orders, 0.03% limit orders" : "0.09% market and stop exits, 0.03% limit entries and targets"}. Every trade risks 1% of the account and trades are compounded one after another, so overlapping trades are treated as if they used the full account in turn. ${TR_CFG[E.tf].ok ? "" : "This timeframe is experimental: a result near or below zero is what the walk-forward test showed."} The settings were chosen on similar data, so a good-looking past is better than what to expect.</div>
+    <div class="lbl" style="margin-top:12px">Price (log scale), ▲ long entry, ▼ short entry, dots = exits (green win, red loss)</div><canvas id="trCv1"></canvas><div class="sub" id="trRead" style="min-height:18px">Touch the chart to read a candle.</div>
+    <div class="lbl" style="margin-top:8px">Your money: strategies vs holding BTC (log scale, start = 1)</div><canvas id="trCv2"></canvas>
+    <div class="lbl" style="margin-top:12px">By strategy</div><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:left;color:var(--mut)"><th>Strategy</th><th>Trades</th><th>Won</th><th>Average</th></tr></thead><tbody>${per}</tbody></table></div>
+    <div class="lbl" style="margin-top:12px">By year (strategies together)</div><ul class="r">${yrRows}</ul>
+    <div class="lbl" style="margin-top:12px">Trades, newest first${trs.length > 150 ? " (last 150)" : ""}</div><div style="overflow:auto;max-height:340px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:left;color:var(--mut)"><th>Entry</th><th>Side</th><th>In</th><th>Out</th><th>Exit</th><th>Result</th></tr></thead><tbody>${tr}</tbody></table></div>`;
+  const cv = alCv("trCv1", 280), g = cv.g, css = getComputedStyle(document.documentElement), UPc = css.getPropertyValue("--up").trim() || "#26a69a", DNc = css.getPropertyValue("--dn").trim() || "#ef5350", ACC = css.getPropertyValue("--acc").trim() || "#f7931a", FG = css.getPropertyValue("--fg").trim() || "#e6edf3";
+  const rc = cs.map(x => ({time:x.t, close:x.c})); let lo = Infinity, hi = 0; for (let i = t0; i <= t1; i++){ lo = Math.min(lo, cs[i].l); hi = Math.max(hi, cs[i].h); } lo *= 0.9; hi *= 1.1;
+  const pad = {l:36, r:6, t:6, b:16}, A = alAxes(g, cv.w, cv.h, pad, lo, hi, t0, t1, rc, kf);
+  g.strokeStyle = FG; g.lineWidth = 1.1; g.beginPath(); for (let i = t0; i <= t1; i++){ const x = A.X(i), y = A.Y(cs[i].c); i === t0 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke();
+  trs.forEach(t => { const x = A.X(t.i0), y = A.Y(t.e), s = 3; g.fillStyle = t.d > 0 ? UPc : DNc; g.beginPath(); if (t.d > 0){ g.moveTo(x, y + 1); g.lineTo(x - s, y + 1 + s*1.7); g.lineTo(x + s, y + 1 + s*1.7); } else { g.moveTo(x, y - 1); g.lineTo(x - s, y - 1 - s*1.7); g.lineTo(x + s, y - 1 - s*1.7); } g.closePath(); g.fill(); g.fillStyle = t.R > 0 ? UPc : DNc; g.beginPath(); g.arc(A.X(Math.min(t.i1, t1)), A.Y(t.x), 1.8, 0, 6.3); g.fill(); });
+  const c2 = alCv("trCv2", 170), g2 = c2.g; let lo2 = Infinity, hi2 = 0; for (let i = t0; i <= t1; i++){ lo2 = Math.min(lo2, eq[i], hd[i]); hi2 = Math.max(hi2, eq[i], hd[i]); } lo2 *= 0.9; hi2 *= 1.1;
+  const B = alAxes(g2, c2.w, c2.h, pad, lo2, hi2, t0, t1, rc, v => v >= 10 ? String(Math.round(v)) : String(+v.toFixed(1)));
+  [[hd, "#7d8b99"], [eq, ACC]].forEach(([arr, col]) => { g2.strokeStyle = col; g2.lineWidth = 1.6; g2.beginPath(); for (let i = t0; i <= t1; i++){ const x = B.X(i), y = B.Y(arr[i]); i === t0 ? g2.moveTo(x, y) : g2.lineTo(x, y); } g2.stroke(); });
+  g2.font = "11px -apple-system,Segoe UI,Roboto,sans-serif"; g2.textAlign = "left"; g2.textBaseline = "top"; g2.fillStyle = ACC; g2.fillText("Strategies x" + eq[t1].toFixed(2), pad.l + 6, pad.t + 2); g2.fillStyle = "#7d8b99"; g2.fillText("Holding BTC x" + hd[t1].toFixed(2), pad.l + 6, pad.t + 16);
+  const cv1 = $("trCv1"), rd = $("trRead"), show = ev => { const r = cv1.getBoundingClientRect(), x = ev.clientX - r.left, i = Math.max(t0, Math.min(t1, Math.round(t0 + (x - pad.l)/(cv.w - pad.l - pad.r)*(t1 - t0)))); rd.textContent = `${fmtDT(cs[i].t)}: BTC ${fmt(cs[i].c, 0)}, strategies x${eq[i].toFixed(2)}, holding x${hd[i].toFixed(2)}`; };
+  cv1.onpointerdown = show; cv1.onpointermove = ev => { if (ev.buttons || ev.pointerType === "touch") show(ev); };
+}
 
+$("trdTfs").onclick = e => { const t = e.target.dataset.tf; if (t) trSetTf(t); }; $("trdBtRun").onclick = trBtRun;
 /* ================= PRO ENGINE =================
    Version 2, built from the criteria of professional traders. One code path for the live signal and the backtest. Everything it reads is known at the close of candle i.
    Profiles by timeframe: scalp (1m-15m), mid-term (1h-4h), long-term (1d, 1w). Each profile has its own setups.
