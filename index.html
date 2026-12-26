@@ -122,6 +122,8 @@ table.t th,table.t td{padding-left:5px;padding-right:5px}
 canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
 .verdict{margin-top:10px;font-size:13px;line-height:1.45}
 .warnbox{margin-top:10px;font-size:12px;color:var(--acc)}
+.labpre{white-space:pre-wrap;word-break:break-word;font-size:11px;color:var(--mut);background:#0d131a;border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:8px;user-select:text}
+[hidden]{display:none!important}
 </style>
 </head>
 <body class="dash">
@@ -181,7 +183,7 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
   </section>
 
   <section class="tab" id="t-sig">
-    <div class="chips" id="tfs2"></div>
+    <div id="tfs2" hidden></div>
     <div class="card">
       <div class="sub" id="sig-tf">Signal</div>
       <div class="big neu" id="sig-main">--</div>
@@ -198,7 +200,17 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
       <div class="sub" id="sig-plan" style="margin-top:8px"></div>
       <div class="sub" id="sig-room" style="margin-top:4px"></div>
     </div>
-    <div class="card">
+    <div hidden><span id="engTf"></span><div id="engSw"></div></div>
+    <div class="card" id="edgeCard"><b>Edge engine</b><div class="sub">Loading…</div></div>
+    <div class="card" id="alBtCard"><b>Backtest</b><div class="sub">Runs the allocation model on all the daily history Binance gives (about 8 years, up to the last daily close) and shows every buy and sell on a chart, with a full report.</div><div class="row" style="margin-top:10px;gap:12px"><button class="runbtn" id="alBtRun">Run backtest</button><span class="sub" id="alBtSt"></span></div><div id="alBtOut"></div></div>
+    <div class="card" id="proBox" hidden>
+      <b>Pro engine</b>
+      <div class="sub" id="proReg" style="margin-top:4px"></div>
+      <ul class="r" id="proList"></ul>
+      <div id="rulesProSig"></div>
+      <div class="sub" style="margin-top:8px">The Pro engine first decides what kind of market this is, then looks for one of three setups, waits for a confirming candle and scores the quality from 0 to 100. The Backtest tab has a Lab that tests it on your own history.</div>
+    </div>
+    <div class="card" id="classicCard">
       <div class="row between"><b>What counts on <span id="cfgTf">1h</span></b><span class="row" style="gap:6px"><button class="chip" id="selAll">All</button><button class="chip" id="selNone">None</button><button class="chip" id="cfgCopy">Copy to all</button></span></div>
       <div class="sub">Tick the checks that should decide the signal. Every timeframe keeps its own ticks and its own number of points needed, so you can tune each one in the Backtest tab. Unticked rows are still shown but ignored.</div>
       <ul class="r" id="factors"></ul>
@@ -248,6 +260,21 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
       <div class="sub" style="margin-top:6px">Costs are exchange fee plus slippage on each entry and exit (a Bybit taker fee is about 0.055%).</div>
       <div class="row" style="margin-top:14px;gap:12px"><button class="runbtn" id="btRun">Run backtest</button><span class="sub" id="btStat"></span></div>
     </div>
+    <div class="card" id="labCard" hidden>
+      <b>Pro engine and Lab</b>
+      <div class="sub">The Pro engine works like a trader: it reads the market type, looks for a pullback, range or breakout setup, waits for a confirming candle and scores the quality. The Lab tests it on the timeframe and history chosen above, next to Classic, and shows what really has an edge.</div>
+      <div class="lbl">Engine for <span id="labTf">1h</span> (also used on the Signals tab)</div><div class="chips in wrap" id="labEng"></div>
+      <div id="rulesProBt"></div>
+      <div class="row" style="margin-top:14px;gap:10px;flex-wrap:wrap"><button class="runbtn" id="labRun">Run Pro test and Lab</button><button class="chip" id="labTuneBtn">Tune Pro</button><button class="chip" id="labCopy">Copy report</button><button class="chip" id="labReload">Reload data</button></div>
+      <div class="sub" id="labStat" style="margin-top:6px"></div>
+    </div>
+    <div class="card">
+      <b>Export data for Claude</b>
+      <div class="sub">Downloads years of real BTC candles (1d, 4h, 1h, 15m, 5m), taker volume, funding and Fear &amp; Greed from Binance on this phone and saves one compressed file. Attach that file in the chat so the research team can test every idea on real history. It holds only public market data. It takes about a minute.</div>
+      <div class="row" style="margin-top:10px;gap:10px;flex-wrap:wrap"><button class="runbtn" id="expBtn">Export data</button></div>
+      <div class="sub" id="expStat" style="margin-top:6px"></div>
+    </div>
+    <div id="labOut"></div><div id="labTuneOut"></div>
     <div class="card">
       <b>Auto-tune</b>
       <div class="sub">Searches the signal threshold, stop and target distances and the two filters for the timeframe above. It picks the best on the first 70% of the history, then shows how that choice did on the newest 30%, which it never saw while choosing. If it does not hold up there, it was luck. It uses the take-profit, exit and cost settings above.</div>
@@ -370,7 +397,7 @@ function cfgOf(tf){
   if (!Number.isFinite(c.stopK)) c.stopK = 1.5;
   if (!Number.isFinite(c.t1K)) c.t1K = 1.5;
   c.htfOnly = !!c.htfOnly; if (!Number.isFinite(c.adxMin)) c.adxMin = 0;
-  c.live = c.live !== false; c.patAny = !!c.patAny;
+  c.live = c.live !== false; c.patAny = !!c.patAny; c.eng = c.eng === "pro" ? "pro" : "classic";
   return c;
 }
 const saveCfg = () => store.set("btc_cfg", CFG);
@@ -480,7 +507,7 @@ async function loadHTF(){
   try {
     const d = await jget(kl(tf, 300));
     if (tf !== HTFMAP[S.tf]) return;
-    S.htfCs = d.map(k => ({time:Math.floor(k[0]/1000), open:+k[1], high:+k[2], low:+k[3], close:+k[4], vol:+k[5]})); S.htfPv = pivots(S.htfCs, 3);
+    S.htfCs = d.map(k => ({time:Math.floor(k[0]/1000), open:+k[1], high:+k[2], low:+k[3], close:+k[4], vol:+k[5], closeMs:+k[6]})); S.htfPv = pivots(S.htfCs, 3);
     const c = d.map(k => +k[4]), m = sma(c, 50), j = c.length-2;
     const now = c[j], ma = m[j], prev = m[j-5];
     S.htf = {tf, dir: now > ma && ma > prev ? 1 : now < ma && ma < prev ? -1 : 0, now, ma};
@@ -1260,15 +1287,16 @@ function planFor(dir, a, cf){
 }
 function planStatus(p, e){
   const long = p.dir === "BUY", past = long ? e - p.hi : p.lo - e, a = p.a;
-  if (long ? e <= p.sl : e >= p.sl) return {t:"Price has reached the stop level, so this plan has failed. Wait for a new signal.", c:"var(--dn)"};
-  if (long ? e >= p.t1 : e <= p.t1) return {t:"Target 1 has already been reached. Do not enter now.", c:"var(--dn)"};
-  if (past > 0.5*a) return {t:"Too late: price has moved " + (long ? "above" : "below") + " the range. Wait for a pullback into it.", c:"var(--dn)"};
-  if (past > 0) return {t:"Just " + (long ? "above" : "below") + " the entry range. Wait for a small pullback into it, or accept a slightly worse entry.", c:"var(--acc)"};
-  if (e >= p.lo && e <= p.hi) return {t:"Price is inside the entry range.", c:"var(--up)"};
-  return {t:"Price is " + (long ? "below" : "above") + " the entry range but has not reached the stop. Wait until it turns back.", c:"var(--acc)"};
+  if (long ? e <= p.sl : e >= p.sl) return {k:"stop", t:"Price has reached the stop level, so this plan has failed. Wait for a new signal.", c:"var(--dn)"};
+  if (long ? e >= p.t1 : e <= p.t1) return {k:"t1", t:"Target 1 has already been reached. Do not enter now.", c:"var(--dn)"};
+  if (past > 0.5*a) return {k:"late", t:"Too late: price has moved " + (long ? "above" : "below") + " the range. Wait for a pullback into it.", c:"var(--dn)"};
+  if (past > 0) return {k:"near", t:"Just " + (long ? "above" : "below") + " the entry range. Wait for a small pullback into it, or accept a slightly worse entry.", c:"var(--acc)"};
+  if (e >= p.lo && e <= p.hi) return {k:"in", t:"Price is inside the entry range.", c:"var(--up)"};
+  return {k:"away", t:"Price is " + (long ? "below" : "above") + " the entry range but has not reached the stop. Wait until it turns back.", c:"var(--acc)"};
 }
 function computeSignalCore(){
-  if (S.candles.length < 210 || !S.I.ma50) return;
+  if (S.candles.length < 20) return;
+  edgeSignalCore(); return;
   const F = evalFactors(); S.factors = F; const n = S.candles.length, i = n-2, I = S.I;
   const {sc, max} = scoreFrom(F);
   const rawDir = sc >= S.thr ? "BUY" : sc <= -S.thr ? "SELL" : "WAIT", cf = cfgOf(S.tf), hf = F.find(f => f.id === "htf");
@@ -1543,7 +1571,7 @@ async function showNote(title, body, tag, force){
   try { new Notification(title, {body, tag}); } catch(e){}
 }
 function notifySignal(s){
-  const title = `${s.dir} signal · BTC ${s.tf}`, body = `Entry ${s.lo != null ? fmt(s.lo,0) + " to " + fmt(s.hi,0) : fmt(s.entry,0)} · Stop ${fmt(s.sl,0)} · Targets ${fmt(s.t1,0)} / ${fmt(s.t2,0)} · Score ${s.sc > 0 ? "+" : ""}${s.sc}`;
+  const title = `${s.dir} signal · BTC ${s.tf}${s.pro ? " · " + s.setup + " (quality " + s.q + ")" : ""}`, body = `Entry ${s.lo != null ? fmt(s.lo,0) + " to " + fmt(s.hi,0) : fmt(s.entry,0)} · Stop ${fmt(s.sl,0)} · Target 1 ${fmt(s.t1,0)}${s.pro ? (s.trail ? ", then trail" : " / " + fmt(s.t2,0)) : " / " + fmt(s.t2,0)}${s.pro ? "" : " · Score " + (s.sc > 0 ? "+" : "") + s.sc}`;
   toast(title + "\n" + body); showNote(title, body, "sig-" + s.tf);
 }
 function notifyExit(s, before){
@@ -1553,7 +1581,7 @@ function notifyExit(s, before){
 }
 function checkAlert(before){
   const s = S.sig; if (!s || before == null || s.dir === before) return;
-  if (s.dir === "WAIT"){ if (before === "BUY" || before === "SELL") notifyExit(s, before); return; }
+  if (s.dir === "WAIT"){ if (!s.pro && (before === "BUY" || before === "SELL")) notifyExit(s, before); return; }
   notifySignal(s);
 }
 function alertUI(){
@@ -1805,7 +1833,7 @@ async function btLoadHist(){
     ["usdt", "USDT.D", () => loadUsdtD(t0), x => `USDT.D rebuilt from ${USDTD_COINS.length} coins' market caps (${gran(x)}, last ${Math.round((x[x.length-1][0] - x[0][0])/86400000)} days)`]
   ];
   for (const [id, name, fn, note] of jobs){
-    if (!BC().sel[id] || C.hist[id]) continue;
+    if (!(BC().sel[id] || (BT.force && id !== "fg")) || C.hist[id] || C.err[id]) continue;
     btSet(`Loading ${name} history…`);
     try { const x = await fn(); if (!x || x.length < 3) throw new Error("no data"); C.hist[id] = x; C.avail[id] = true; delete C.err[id]; C.notes[id] = note(x); }
     catch(e){ C.err[id] = e && e.message ? String(e.message).slice(0, 70) : "failed"; C.avail[id] = false; }
@@ -1813,7 +1841,7 @@ async function btLoadHist(){
 }
 async function btData(){
     const key = BT.tf + "|" + BT.cnt;
-    if (!BT.cache || BT.cache.key !== key || Date.now() - BT.cache.ts > 600000){
+    if (!BT.cache || BT.cache.key !== key){
       const cs = await fetchHist(BT.tf, BT.cnt + 230, (a, b) => btSet(`Loading history… ${a} / ${b}`));
       if (cs.length && cs[cs.length-1].closeMs > Date.now()) cs.pop();
       const htf = HTFMAP[BT.tf]; let hc = [];
@@ -1973,7 +2001,7 @@ function renderBT(){
     </div>
     <div class="verdict">${verdict}</div>
     <div class="sub" style="margin-top:6px">1R is the distance from entry to the stop, so +1R means the trade made as much as it risked.</div>
-    ${p.hnote.length ? `<div class="sub" style="margin-top:6px">History used: ${esc(p.hnote.join(" · "))}.</div>` : ""}
+    <div class="sub" style="margin-top:6px">${p.hnote.length ? "History used: " + esc(p.hnote.join(" · ")) + ". " : ""}The history is frozen until you tap Reload data in the Pro engine card, so repeated runs give the same result. ${s.n} trades.</div>
     ${skipped.length ? `<div class="warnbox">Ticked but not tested: ${esc(skipped.join(", "))}. The live Signals tab still uses them, so live signals can differ.</div>` : ""}
   </div>
   <div class="card">
@@ -2015,8 +2043,8 @@ function renderBT(){
   <p class="warn">How it is simulated: a signal at the close of a candle is traded at the next candle's open, only when the signal changes (like the alerts). Stop, targets and sizing use the same rules as the Signals tab. When a stop and a target are both reached inside one candle, the stop counts first. Position size is set so a stop loses the chosen risk %, which can need high leverage when stops are tight. Results are an estimate, not advice.</p>`;
   drawBTEq();
 }
-function drawBTEq(){
-  const r = BT.res, cv = $("btEq"); if (!r || !cv) return;
+function drawBTEq(r0, cv0){
+  const r = r0 || BT.res, cv = cv0 || $("btEq"); if (!r || !cv) return;
   const w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
   const g = prep(cv, w, h), cs = r.cs, st = r.st, n = cs.length, pL = 6, pR = 46, pT = 8, pB = 18, W = w - pL - pR, H = h - pT - pB;
   const xs = j => pL + (j - st)/Math.max(1, n - 1 - st)*W, e0 = cs[st].open;
@@ -2038,6 +2066,859 @@ function drawBTEq(){
   g.fillStyle = "#7d8b99"; g.textBaseline = "alphabetic"; g.textAlign = "left"; g.fillText(btDate(cs[st].time, r.p.tf), pL, h - 4);
   g.textAlign = "right"; g.fillText(btDate(cs[n-1].time, r.p.tf), pL + W, h - 4);
 }
+/* ================= EXPORT: real history for offline research ================= */
+async function exportData(){
+  const btn = $("expBtn"), st = t => { $("expStat").textContent = t; }; if (btn.disabled) return; btn.disabled = true;
+  try {
+    const plan = [["1d", 3000], ["4h", 9000], ["1h", 20000], ["15m", 20000], ["5m", 20000]], out = {sym:SYM, made:new Date().toISOString(), tf:{}, funding:[], fng:[]};
+    for (const [tf, want] of plan){
+      st(`Downloading ${tf} candles…`);
+      const cs = await fetchHist(tf, want, (a, b) => st(`Downloading ${tf} candles… ${a} of ${b}`));
+      out.tf[tf] = cs.map(c => [c.time, c.open, c.high, c.low, c.close, +c.vol.toFixed(3), +c.tb.toFixed(3)]);
+    }
+    try { st("Downloading funding rates…"); const f = await loadFundHist(0, Date.now()); out.funding = f.map(x => [x[0], x[1]]); } catch(e){ out.fundingError = String(e && e.message || e); }
+    try { st("Downloading Fear & Greed…"); const g = await loadFGHist(); out.fng = Array.isArray(g) ? g : []; } catch(e){ out.fngError = String(e && e.message || e); }
+    st("Compressing…");
+    const txt = JSON.stringify(out); let blob;
+    if (typeof CompressionStream !== "undefined") blob = await new Response(new Blob([txt]).stream().pipeThrough(new CompressionStream("gzip"))).blob(); else blob = new Blob([txt], {type:"application/json"});
+    const name = "btc-data" + (typeof CompressionStream !== "undefined" ? ".json.gz" : ".json"), url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const cnt = Object.keys(out.tf).map(k => k + " " + out.tf[k].length).join(", ");
+    st(`Saved ${name} (${(blob.size/1048576).toFixed(1)} MB: ${cnt}, funding ${out.funding.length}, Fear & Greed ${out.fng.length}). Find it in your Downloads folder and attach it in the chat.${out.fundingError ? " Funding failed: " + out.fundingError : ""}`);
+  } catch(e){ st("Could not finish: " + (e && e.message ? e.message : "error") + ". Check the connection and try again."); }
+  finally { btn.disabled = false; }
+}
+document.addEventListener("DOMContentLoaded", () => { const b = $("expBtn"); if (b) b.onclick = exportData; });
+if (document.readyState !== "loading"){ const b = $("expBtn"); if (b) b.onclick = exportData; }
+/* ================= ALLOCATION ENGINE: how much BTC to hold, decided once a day at the close ================= */
+const AL = {mas:[50, 100, 150], band:0.02, cache:null, busy:false, err:null, labels:null};
+async function alLoad(){ const a = await fetchHist("1d", 1300); if (a.length && (a[a.length-1].time + 86400)*1000 > Date.now()) a.pop(); return a; }
+function alSeries(cs){
+  const c = cs.map(x => x.close), n = c.length, sma = p => { const o = new Array(n).fill(null); let s = 0; for (let i = 0; i < n; i++){ s += c[i]; if (i >= p) s -= c[i-p]; if (i >= p-1) o[i] = s/p; } return o; };
+  const M = AL.mas.map(sma), st = AL.mas.map(() => 0), w = new Array(n).fill(0), sts = [];
+  for (let i = 0; i < n; i++){ let k = 0, s = 0; AL.mas.forEach((p, q) => { const m = M[q][i]; if (m == null) return; k++; if (c[i] > m*(1 + AL.band)) st[q] = 1; else if (c[i] < m*(1 - AL.band)) st[q] = 0; s += st[q]; }); w[i] = k === AL.mas.length ? s/k : 0; sts.push(st.slice()); }
+  return {c, n, M, w, sts};
+}
+function alCalc(cs){
+  const S = alSeries(cs), c = S.c, n = S.n, M = S.M, w = S.w, sts = S.sts;
+  const first = AL.mas[AL.mas.length-1]; let eq = 1, pk = 1, dd = 0, prev = 0, h = 1, hp = 1, hdd = 0, ch = 0;
+  for (let i = first; i < n; i++){ const e = w[i-1], r = c[i]/c[i-1] - 1; eq *= 1 + e*r - Math.abs(e - prev)*0.0009; if (Math.abs(e - prev) > 1e-9) ch++; prev = e; pk = Math.max(pk, eq); dd = Math.max(dd, 1 - eq/pk); h *= 1 + r; hp = Math.max(hp, h); hdd = Math.max(hdd, 1 - h/hp); }
+  const yrs = (cs[n-1].time - cs[first].time)/31557600;
+  return {n, t:cs[n-1].time, price:c[n-1], w:w[n-1], pw:w[n-2], st:sts[n-1], m:M.map(a => a[n-1]), rep:{yrs, ret:eq - 1, dd, hodl:h - 1, hdd, ch}};
+}
+function alRender(){
+  const card = $("edgeCard"); if (!card) return; $("proBox").hidden = true; $("classicCard").hidden = true;
+  const A = AL.cache, el = $("sig-main"), lab = (id, t) => { const x = $(id); if (x && x.previousElementSibling) x.previousElementSibling.textContent = t; };
+  ["s-entry", "s-sl", "s-t1", "s-t2", "s-rr", "s-atr"].forEach((id, k) => lab(id, ["Price now", "Cut below", "Add above", "Trend lines up", "Hold", "Checked"][k]));
+  if (!A){ el.textContent = "…"; el.className = "big neu"; $("sig-tf").textContent = "Allocation model, daily"; $("sig-score").textContent = AL.err ? "Could not load the history: " + AL.err : "Loading the daily history the model needs…"; return; }
+  const pc = Math.round(A.w*100), d = A.w - A.pw, dir = d > 0.01 ? "BUY" : d < -0.01 ? "SELL" : "WAIT", up = A.st.reduce((a, b) => a + b, 0);
+  el.textContent = dir === "BUY" ? `BUY → ${pc}%` : dir === "SELL" ? `SELL → ${pc}%` : pc === 0 ? "CASH 0%" : `HOLD ${pc}%`; el.className = "big " + (dir === "BUY" ? "buy" : dir === "SELL" ? "sell" : pc > 0 ? "buy" : "neu");
+  $("sig-tf").textContent = `Daily close ${fmtDT(A.t)}, Allocation model (the timeframe buttons only change the chart)`;
+  const cuts = [], adds = []; A.m.forEach((m, q) => { if (A.st[q]) cuts.push(m*(1 - AL.band)); else adds.push(m*(1 + AL.band)); });
+  const cut = cuts.length ? Math.max(...cuts) : null, add = adds.length ? Math.min(...adds) : null;
+  $("s-entry").textContent = fmt(A.price, 0); $("s-sl").textContent = cut != null ? fmt(cut, 0) : "--"; $("s-t1").textContent = add != null ? fmt(add, 0) : "--"; $("s-t2").textContent = `${up} of ${AL.mas.length}`; $("s-rr").textContent = pc + "%"; $("s-atr").textContent = "daily";
+  $("sig-score").textContent = `Target: hold ${pc}% of your BTC budget and keep the rest in cash. ${up} of ${AL.mas.length} trend lines are up.`;
+  const move = dir === "BUY" ? `Raise your BTC holding to ${pc}% of your budget now.` : dir === "SELL" ? `Cut your BTC holding to ${pc}% of your budget now.` : pc === 0 ? "Stay in cash. There is no trade to take." : "No change. Keep your holding as it is.";
+  $("sig-plan").innerHTML = `${move} The model looks once a day, after the daily candle closes (03:00 your time). "Cut below" is the daily close that would reduce your holding. "Add above" is the daily close that would increase it. These are not stop orders: only a daily close counts, so wicks do not matter.`; $("sig-room").textContent = "";
+  S.sig = {dir, sc:pc, tf:S.tf, entry:A.price, lo:A.price, hi:A.price, sl:cut != null ? cut : A.price, t1:add != null ? add : A.price, t2:add != null ? add : A.price, pro:true, setup:"Allocation", q:pc, trail:true, part:0, lab:"Allocation " + pc + "%"};
+  const rows = AL.mas.map((p, q) => { const m = A.m[q], dst = (A.price/m - 1)*100, on = A.st[q]; return `<li><span>Price vs ${p}-day average<small>${fmt(m, 0)}, price is ${Math.abs(dst).toFixed(1)}% ${dst >= 0 ? "above" : "below"} it. ${on ? "Switches off below " + fmt(m*(1 - AL.band), 0) : "Switches on above " + fmt(m*(1 + AL.band), 0)}.</small></span><b class="${on ? "buy" : "neu"}">${on ? "up" : "down"}</b></li>`; }).join(""), r = A.rep;
+  card.innerHTML = `<b>Allocation model</b><div class="sub" style="margin-top:4px">Holds BTC only while the price is above its 50, 100 and 150 day averages, one third of the budget per average. A 2% band stops it from flipping on small moves. It replaces the old BUY/SELL scores, which lost money on real data.</div><ul class="r" style="margin-top:8px">${rows}</ul>
+    <div class="lbl" style="margin-top:12px">Tested on 8 years of real BTC daily data (Oct 2018 to Dec 2026, fee and slippage included)</div>
+    <ul class="r"><li><span>Per year growth<small>Holding BTC: 28%</small></span><b class="buy">55%</b></li><li><span>Worst drop from a peak<small>Holding BTC: 77%</small></span><b class="buy">42%</b></li><li><span>2019 to 2022 (settings chosen here)<small>Holding BTC: +347%, worst drop 77%</small></span><b class="buy">+890%, 42%</b></li><li><span>2023 to 2026 (not used to choose)<small>Holding BTC: +202%, worst drop 65%</small></span><b class="buy">+270%, 26%</b></li><li><span>2022 bear year<small>Holding BTC: −64%</small></span><b class="buy">−23%</b></li></ul>
+    <div class="sub" style="margin-top:8px"><b>Replay on the ${r.yrs.toFixed(1)} years loaded in the app:</b> the model made ${(r.ret*100).toFixed(0)}% with a worst drop of ${(r.dd*100).toFixed(0)}%, holding made ${(r.hodl*100).toFixed(0)}% with ${(r.hdd*100).toFixed(0)}%. It changed its holding ${r.ch} times.</div>
+    <div class="sub" style="margin-top:8px">Honest limits: most single entries lose a little, and the profit comes from a few long trends, so the share of winning trades is low (around a quarter to a third). Long stretches in cash are normal. The average choices (50, 100, 150 days) and the band were picked on the same history, although results were similar for neighbouring values. Bitcoin's past is mostly bull markets, one asset, and the future can differ. It uses no leverage and no shorts.</div>`;
+}
+async function alEnsure(){
+  if (AL.busy) return; const c = AL.cache, latest = Math.floor(Date.now()/86400000)*86400 - 86400; if (c && c.t >= latest) return; AL.busy = true;
+  try {
+    const cs = await alLoad(); await new Promise(r => setTimeout(r, 20)); const prev = AL.cache, A = alCalc(cs); AL.cache = A; AL.err = null;
+    let saved = null; try { saved = JSON.parse(localStorage.getItem("alLast") || "null"); } catch(e){}
+    if (saved && saved.t < A.t && Math.abs(saved.w - A.w) > 0.01 && typeof showNote === "function") showNote(`BTC allocation ${A.w > saved.w ? "up" : "down"} to ${Math.round(A.w*100)}%`, `The daily close at ${fmt(A.price, 0)} changed the model's target from ${Math.round(saved.w*100)}% to ${Math.round(A.w*100)}% of your BTC budget.`, "alloc-" + A.t);
+    try { localStorage.setItem("alLast", JSON.stringify({t:A.t, w:A.w})); } catch(e){}
+  } catch(e){ AL.err = String(e && e.message || e); }
+  AL.busy = false; alRender();
+}
+function edgeSignalCore(){ alRender(); alEnsure(); }
+
+/* ================= ALLOCATION BACKTEST: report and charts on the latest daily history ================= */
+async function alBtRun(){
+  const btn = $("alBtRun"), st = $("alBtSt"), out = $("alBtOut"); if (btn.disabled) return; btn.disabled = true; out.innerHTML = "";
+  try {
+    st.textContent = "Loading all daily history…";
+    const a = await fetchHist("1d", 3000); if (a.length && (a[a.length-1].time + 86400)*1000 > Date.now()) a.pop();
+    if (a.length < 400) throw new Error("not enough history");
+    st.textContent = "Testing…"; await new Promise(r => setTimeout(r, 30));
+    const R = alBtCalc(a); alBtRender(R, out); st.textContent = "Data up to the daily close of " + fmtDT(a[a.length-1].time).replace(/ \d\d:\d\d$/, "") + ".";
+  } catch(e){ st.textContent = "Could not run: " + (e && e.message || e); }
+  btn.disabled = false;
+}
+function alBtCalc(cs){
+  const S = alSeries(cs), c = S.c, n = S.n, w = S.w, first = AL.mas[AL.mas.length-1], COST = 0.0009;
+  const eq = new Array(n).fill(null), hd = new Array(n).fill(null); eq[first-1] = 1; hd[first-1] = 1;
+  const marks = [], cycles = [], yrs = {}; let prev = 0, cyc = null, inMkt = 0;
+  for (let i = first; i < n; i++){
+    const e = w[i-1], r = c[i]/c[i-1] - 1, x = e*r - Math.abs(e - prev)*COST, y = new Date(cs[i].time*1000).getUTCFullYear(), startEq = eq[i-1];
+    eq[i] = startEq*(1 + x); hd[i] = hd[i-1]*(1 + r); if (e > 0) inMkt++;
+    const Y = yrs[y] || (yrs[y] = {s:1, h:1}); Y.s *= 1 + x; Y.h *= 1 + r;
+    if (Math.abs(e - prev) > 1e-9){ marks.push({i:i-1, d:e > prev ? 1 : -1, to:e, px:c[i-1]}); }
+    if (prev === 0 && e > 0) cyc = {i0:i-1, px0:c[i-1], eq0:startEq, peak:e};
+    if (cyc && e > cyc.peak) cyc.peak = e;
+    if (cyc && e === 0){ cycles.push({i0:cyc.i0, i1:i-1, px0:cyc.px0, px1:c[i-1], ret:eq[i]/cyc.eq0 - 1, peak:cyc.peak, open:false}); cyc = null; }
+    prev = e;
+  }
+  if (cyc) cycles.push({i0:cyc.i0, i1:n-1, px0:cyc.px0, px1:c[n-1], ret:eq[n-1]/cyc.eq0 - 1, peak:cyc.peak, open:true});
+  const dd = a => { let pk = 0, m = 0; for (let i = first-1; i < n; i++){ pk = Math.max(pk, a[i]); m = Math.max(m, 1 - a[i]/pk); } return m; }, years = (cs[n-1].time - cs[first-1].time)/31557600;
+  const wins = cycles.filter(t => t.ret > 0), loss = cycles.filter(t => t.ret <= 0), avg = a => a.length ? a.reduce((s, t) => s + t.ret, 0)/a.length : 0;
+  return {cs, c, n, w, S, first, eq, hd, marks, cycles, yrs, years, ret:eq[n-1] - 1, hret:hd[n-1] - 1, cagr:Math.pow(eq[n-1], 1/years) - 1, hcagr:Math.pow(hd[n-1], 1/years) - 1, dd:dd(eq), hdd:dd(hd),
+    winRate:cycles.length ? wins.length/cycles.length : 0, avgWin:avg(wins), avgLoss:avg(loss), best:cycles.reduce((m, t) => Math.max(m, t.ret), -1), worst:cycles.reduce((m, t) => Math.min(m, t.ret), 1), inMkt:inMkt/(n - first), cost:COST};
+}
+function alCv(id, h){ const cv = $(id), w = Math.max(280, cv.parentNode.clientWidth || 340), dpr = window.devicePixelRatio || 1; cv.style.width = w + "px"; cv.style.height = h + "px"; cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); return {g, w, h}; }
+function alAxes(g, w, h, pad, lo, hi, t0, t1, cs, fmtY){
+  const css = getComputedStyle(document.documentElement), line = css.getPropertyValue("--line").trim() || "#1e2833", mut = css.getPropertyValue("--mut").trim() || "#7d8b99", L = Math.log(lo), H = Math.log(hi);
+  const X = i => pad.l + (i - t0)/(t1 - t0)*(w - pad.l - pad.r), Y = v => pad.t + (1 - (Math.log(v) - L)/(H - L))*(h - pad.t - pad.b);
+  g.font = "10px -apple-system,Segoe UI,Roboto,sans-serif"; g.lineWidth = 1; g.strokeStyle = line; g.fillStyle = mut; g.textAlign = "right"; g.textBaseline = "middle";
+  const steps = []; for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) [1, 2, 5].forEach(m => { const v = m*Math.pow(10, e); if (v >= lo && v <= hi) steps.push(v); });
+  steps.forEach(v => { const y = Y(v); g.beginPath(); g.moveTo(pad.l, y); g.lineTo(w - pad.r, y); g.stroke(); g.fillText(fmtY(v), pad.l - 4, y); });
+  g.textAlign = "center"; g.textBaseline = "top"; let ly = null; for (let i = t0; i <= t1; i++){ const yy = new Date(cs[i].time*1000).getUTCFullYear(); if (yy !== ly){ ly = yy; const x = X(i); if (x > pad.l + 8 && x < w - pad.r - 8){ g.beginPath(); g.moveTo(x, pad.t); g.lineTo(x, h - pad.b); g.stroke(); g.fillText(String(yy), x, h - pad.b + 3); } } }
+  return {X, Y};
+}
+function alBtRender(R, out){
+  const pct = (v, d = 0) => (v*100).toFixed(d) + "%", sg = v => (v >= 0 ? "+" : "") + pct(v), t0 = R.first - 1, t1 = R.n - 1, cs = R.cs, kf = v => v >= 1000 ? (v/1000) + "k" : String(v);
+  const yrRows = Object.keys(R.yrs).sort().map(y => { const q = R.yrs[y], s = q.s - 1, h = q.h - 1; return `<li><span>${y}<small>Holding BTC ${sg(h)}</small></span><b class="${s >= h ? "buy" : "neu"}">${sg(s)}</b></li>`; }).join("");
+  const dt = i => fmtDT(cs[i].time).replace(/ \d\d:\d\d$/, "");
+  const trRows = R.cycles.slice().reverse().map(t => `<tr><td>${esc(dt(t.i0))}</td><td>${fmt(t.px0, 0)}</td><td>${t.open ? "open" : esc(dt(t.i1))}</td><td>${t.open ? "now " + fmt(t.px1, 0) : fmt(t.px1, 0)}</td><td>${Math.round(t.peak*100)}%</td><td class="${t.ret > 0 ? "buy" : "sell"}">${sg(t.ret, 1)}</td></tr>`).join("");
+  out.innerHTML = `<div class="grid" style="margin-top:10px"><div><span>Model, total</span><b class="${R.ret >= R.hret ? "buy" : ""}">${sg(R.ret)}</b></div><div><span>Holding BTC, total</span><b>${sg(R.hret)}</b></div><div><span>Model per year</span><b>${pct(R.cagr)}</b></div><div><span>Holding per year</span><b>${pct(R.hcagr)}</b></div><div><span>Model worst drop</span><b>${pct(R.dd)}</b></div><div><span>Holding worst drop</span><b>${pct(R.hdd)}</b></div></div>
+    <div class="sub" style="margin-top:8px">${R.years.toFixed(1)} years, from ${esc(dt(t0))} to ${esc(dt(t1))}. Fee and slippage ${(R.cost*100).toFixed(2)}% on every buy and sell, no leverage. ${R.cycles.length} holding periods (from first buy to back in cash), ${pct(R.winRate)} of them made money, the average winner ${sg(R.avgWin, 1)} and the average loser ${sg(R.avgLoss, 1)}. Best ${sg(R.best)}, worst ${sg(R.worst, 1)}. In BTC ${pct(R.inMkt)} of the days, ${R.marks.length} buys and sells in total. The report starts after the model's 150 day warm-up, so its start date and the holding figures differ from the summary card above.</div>
+    <div class="lbl" style="margin-top:12px">Price (log scale), green background = holding BTC, ▲ buy, ▼ sell</div><div style="position:relative"><canvas id="alCv1"></canvas></div><div class="sub" id="alRead" style="min-height:18px">Touch the chart to read a day.</div>
+    <div class="lbl" style="margin-top:8px">Your money: model vs holding BTC (log scale, start = 1)</div><div><canvas id="alCv2"></canvas></div>
+    <div class="lbl" style="margin-top:12px">Year by year</div><ul class="r">${yrRows}</ul>
+    <div class="lbl" style="margin-top:12px">Every holding period, newest first</div><div style="overflow:auto;max-height:340px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:left;color:var(--mut)"><th>First buy</th><th>Price</th><th>Back to cash</th><th>Price</th><th>Peak</th><th>Result</th></tr></thead><tbody>${trRows}</tbody></table></div>
+    <div class="sub" style="margin-top:8px">Result is the change of the whole account over the holding period, including partial holdings and costs. Peak is the most BTC held at once. The settings (50, 100, 150 days, 2% band) were picked on this same history, so the past result is better than what to expect going forward.</div>`;
+  const css = getComputedStyle(document.documentElement), UPc = css.getPropertyValue("--up").trim() || "#26a69a", DNc = css.getPropertyValue("--dn").trim() || "#ef5350", ACC = css.getPropertyValue("--acc").trim() || "#f7931a", FG = css.getPropertyValue("--fg").trim() || "#e6edf3", BL = css.getPropertyValue("--blue").trim() || "#4c9aff";
+  const c1 = alCv("alCv1", 280), g = c1.g; let lo = Infinity, hi = 0; for (let i = t0; i <= t1; i++){ lo = Math.min(lo, cs[i].low); hi = Math.max(hi, cs[i].high); } lo *= 0.9; hi *= 1.1;
+  const pad = {l:36, r:6, t:6, b:16}, A = alAxes(g, c1.w, c1.h, pad, lo, hi, t0, t1, cs, kf), colW = Math.max(1, (c1.w - pad.l - pad.r)/(t1 - t0));
+  for (let i = t0 + 1; i <= t1; i++){ const e = R.w[i-1]; if (e > 0){ g.fillStyle = UPc; g.globalAlpha = 0.07 + 0.16*e; g.fillRect(A.X(i - 0.5), pad.t, colW + 0.5, c1.h - pad.t - pad.b); } } g.globalAlpha = 1;
+  g.strokeStyle = FG; g.lineWidth = 1.2; g.beginPath(); for (let i = t0; i <= t1; i++){ const x = A.X(i), y = A.Y(cs[i].close); i === t0 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke();
+  const m100 = R.S.M[1]; g.strokeStyle = ACC; g.lineWidth = 1; g.globalAlpha = 0.8; g.beginPath(); let st0 = false; for (let i = t0; i <= t1; i++){ const m = m100[i]; if (m == null) continue; const x = A.X(i), y = A.Y(m); st0 ? g.lineTo(x, y) : (g.moveTo(x, y), st0 = true); } g.stroke(); g.globalAlpha = 1;
+  R.marks.forEach(m => { const x = A.X(m.i), y = A.Y(m.px), s = 3.2; g.fillStyle = m.d > 0 ? UPc : DNc; g.beginPath(); if (m.d > 0){ g.moveTo(x, y + 1); g.lineTo(x - s, y + 1 + s*1.7); g.lineTo(x + s, y + 1 + s*1.7); } else { g.moveTo(x, y - 1); g.lineTo(x - s, y - 1 - s*1.7); g.lineTo(x + s, y - 1 - s*1.7); } g.closePath(); g.fill(); });
+  const c2 = alCv("alCv2", 170), g2 = c2.g; let lo2 = Infinity, hi2 = 0; for (let i = t0; i <= t1; i++){ lo2 = Math.min(lo2, R.eq[i], R.hd[i]); hi2 = Math.max(hi2, R.eq[i], R.hd[i]); } lo2 *= 0.9; hi2 *= 1.1;
+  const B = alAxes(g2, c2.w, c2.h, pad, lo2, hi2, t0, t1, cs, v => v >= 10 ? String(Math.round(v)) : String(+v.toFixed(1)));
+  [[R.hd, "#7d8b99"], [R.eq, ACC]].forEach(([arr, col]) => { g2.strokeStyle = col; g2.lineWidth = 1.6; g2.beginPath(); for (let i = t0; i <= t1; i++){ const x = B.X(i), y = B.Y(arr[i]); i === t0 ? g2.moveTo(x, y) : g2.lineTo(x, y); } g2.stroke(); });
+  g2.font = "11px -apple-system,Segoe UI,Roboto,sans-serif"; g2.textAlign = "left"; g2.textBaseline = "top"; g2.fillStyle = ACC; g2.fillText("Model x" + R.eq[t1].toFixed(1), pad.l + 6, pad.t + 2); g2.fillStyle = "#7d8b99"; g2.fillText("Holding BTC x" + R.hd[t1].toFixed(1), pad.l + 6, pad.t + 16);
+  const cv1 = $("alCv1"), rd = $("alRead"), show = ev => { const r = cv1.getBoundingClientRect(), x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left, i = Math.max(t0, Math.min(t1, Math.round(t0 + (x - pad.l)/(c1.w - pad.l - pad.r)*(t1 - t0)))); rd.textContent = `${dt(i)}: BTC ${fmt(cs[i].close, 0)}, model holding ${Math.round((i > t0 ? R.w[i-1] : 0)*100)}% (after the close, target ${Math.round(R.w[i]*100)}%), model x${R.eq[i].toFixed(2)}, holding x${R.hd[i].toFixed(2)}`; };
+  cv1.onpointerdown = show; cv1.onpointermove = ev => { if (ev.buttons || ev.pointerType === "touch") show(ev); };
+}
+
+/* ================= PRO ENGINE =================
+   Version 2, built from the criteria of professional traders. One code path for the live signal and the backtest. Everything it reads is known at the close of candle i.
+   Profiles by timeframe: scalp (1m-15m), mid-term (1h-4h), long-term (1d, 1w). Each profile has its own setups.
+   Steps: market structure and regime -> setup with a location of at least two independent levels -> trigger candle -> quality checklist (0-100) -> plan with a structure stop -> hard vetoes (costs, target distance, funding, trading hours). */
+const PRO_SET = {sp:"Structure pullback", sw:"Sweep and reclaim", cb:"Compression breakout", vp:"VWAP pullback", dc:"Donchian trend"};
+const PRO_PROF = {"1m":"scalp", "5m":"scalp", "15m":"scalp", "1h":"mid", "4h":"mid", "1d":"long", "1w":"long"};
+const PRO_SETS = {scalp:["vp", "sw"], mid:["sp", "sw", "cb"], long:["dc"]};
+const PRO_PROFNAME = {scalp:"Scalp profile", mid:"Mid-term profile", long:"Long-term profile"};
+const PRO_COSTMAX = {"1m":35, "5m":35, "15m":35, "1h":25, "4h":15, "1d":8, "1w":8};
+const PRO_DEF = {minQ:60, sp:true, sw:true, cb:true, vp:true, dc:true, t1R:1.5, part:0.5, trail:true, trailK:2.5, maxBars:24, fillBars:3, cool:6, lim:true, minRR:1.2, sess:true, streakN:3, dayLoss:2};
+const PRO_PDEF = {scalp:{maxBars:8, fillBars:2, trailK:2, cool:3}, mid:{}, long:{minQ:55, trailK:3.5}};
+const proProf = tf => PRO_PROF[tf] || "mid";
+const proSetupList = tf => PRO_SETS[proProf(tf)];
+function proCfg(tf){
+  const c = cfgOf(tf); if (!c.pro || typeof c.pro !== "object" || c.pro.v2 !== 2) c.pro = {v2:2};
+  const p = c.pro, pd = Object.assign({}, PRO_DEF, PRO_PDEF[proProf(tf)], {maxCost:PRO_COSTMAX[tf] || 25});
+  Object.keys(PRO_SET).forEach(k => { p[k] = typeof p[k] === "boolean" ? p[k] : true; });
+  ["trail", "lim", "sess"].forEach(k => { p[k] = typeof p[k] === "boolean" ? p[k] : pd[k]; });
+  const cl = (k, lo, hi) => { const v = p[k]; p[k] = typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : pd[k]; };
+  cl("minQ", 30, 90); cl("t1R", 0.5, 3); cl("part", 0, 1); cl("trailK", 1, 5); cl("maxBars", 4, 200); cl("fillBars", 1, 10); cl("cool", 0, 60); cl("minRR", 0.5, 3); cl("maxCost", 5, 80); cl("streakN", 2, 10); cl("dayLoss", 1, 10);
+  return p;
+}
+/* market structure: confirmed swing highs and lows (zigzag with an ATR filter), so that higher highs / higher lows and a change of character can be read at any candle without looking ahead.
+   A swing is confirmed k candles after it happened. A swing counts only when the move from the previous opposite swing is at least 1.5 ATR. */
+function proStruct(cs, I, k){
+  const n = cs.length, zz = [], out = new Array(n).fill(null);
+  const leg = sg => {
+    const T = sg > 0 ? "H" : "L"; let z = zz.length - 1; while (z >= 0 && zz[z].t !== T) z--;
+    if (z < 3) return null;
+    const tk = zz[z], bk = zz[z-1], tk2 = zz[z-2], bk2 = zz[z-3];
+    return {top:sg*tk.px, topI:tk.idx, base:sg*bk.px, baseI:bk.idx, topPrev:sg*tk2.px, basePrev:sg*bk2.px, ok:sg*tk.px > sg*tk2.px && sg*bk.px > sg*bk2.px};
+  };
+  for (let i = 2*k; i < n; i++){
+    const p = i - k, a = I.atr[i];
+    if (a > 0){
+      let isH = true, isL = true;
+      for (let q = p - k; q <= p + k; q++){ if (q === p) continue; if (cs[q].high > cs[p].high || (q < p && cs[q].high === cs[p].high)) isH = false; if (cs[q].low < cs[p].low || (q < p && cs[q].low === cs[p].low)) isL = false; }
+      const add = (t, px) => { const l = zz[zz.length - 1]; if (!l){ zz.push({t, idx:p, px}); return; } if (l.t === t){ if (t === "H" ? px > l.px : px < l.px) zz[zz.length - 1] = {t, idx:p, px}; } else if (Math.abs(px - l.px) >= 1.5*a) zz.push({t, idx:p, px}); };
+      if (isH) add("H", cs[p].high); if (isL) add("L", cs[p].low);
+    }
+    out[i] = zz.length >= 4 ? {1:leg(1), "-1":leg(-1)} : null;
+  }
+  return out;
+}
+/* helper series that need a longer look-back: efficiency ratio, volatility ranks, MA slope, 20-candle range, session VWAP, previous-day range, market structure */
+function proPrep(cs, I, tf){
+  if (I.pro && I.pro.n === cs.length && I.pro.tf === tf) return I.pro;
+  const n = cs.length, c = cs.map(x => x.close), nul = () => new Array(n).fill(null);
+  const er = nul(), atrP = nul(), bbw = nul(), bbwP = nul(), sl50 = nul(), hh = nul(), ll = nul(), vw = nul(), pdH = nul(), pdL = nul(), pa = [0];
+  for (let i = 1; i < n; i++) pa.push(pa[i-1] + Math.abs(c[i] - c[i-1]));
+  const ar = I.atr.map((a, i) => a > 0 ? a/c[i] : null);
+  let day = -1, cpv = 0, cv = 0, dH = 0, dL = 0, pH = null, pL = null;
+  for (let i = 0; i < n; i++){
+    if (i >= 20){ const s = pa[i] - pa[i-20]; er[i] = s > 0 ? Math.abs(c[i] - c[i-20])/s : 0; }
+    const m = I.bb.mid[i]; if (m && I.bb.up[i] != null) bbw[i] = (I.bb.up[i] - I.bb.lo[i])/m;
+    if (i >= 10 && I.ma50[i] != null && I.ma50[i-10] != null && I.atr[i] > 0) sl50[i] = (I.ma50[i] - I.ma50[i-10])/I.atr[i];
+    if (i >= 20){ let h = -Infinity, l = Infinity; for (let k = i-20; k < i; k++){ if (cs[k].high > h) h = cs[k].high; if (cs[k].low < l) l = cs[k].low; } hh[i] = h; ll[i] = l; }
+    const dd = Math.floor(cs[i].time/86400);
+    if (dd !== day){ if (day >= 0){ pH = dH; pL = dL; } day = dd; cpv = 0; cv = 0; dH = -Infinity; dL = Infinity; }
+    const v = cs[i].vol || 0; cpv += (cs[i].high + cs[i].low + cs[i].close)/3*v; cv += v; vw[i] = cv > 0 ? cpv/cv : null;
+    if (cs[i].high > dH) dH = cs[i].high; if (cs[i].low < dL) dL = cs[i].low; pdH[i] = pH; pdL[i] = pL;
+  }
+  const rank = (arr, i, w) => { const v = arr[i]; if (v == null) return null; let k = 0, t = 0; for (let j = Math.max(0, i-w+1); j <= i; j++){ if (arr[j] != null){ t++; if (arr[j] <= v) k++; } } return t >= 50 ? k/t : null; };
+  for (let i = 0; i < n; i++){ atrP[i] = rank(ar, i, 250); bbwP[i] = rank(bbw, i, 250); }
+  const str = proStruct(cs, I, tf === "4h" || tf === "1d" || tf === "1w" ? 2 : 3);
+  return I.pro = {n, tf, er, atrP, bbw, bbwP, sl50, hh, ll, vw, pdH, pdL, str};
+}
+/* all setups for both directions at the close of candle X.i.  Returns {reg, cands, miss}.
+   Prices inside a direction block are "normalised": for a short they are multiplied by -1, so that "higher is better" always holds. */
+function proCands(X){
+  const {cs, I, P, i, Z, tf} = X, prof = proProf(tf), sets = PRO_SETS[prof], a = I.atr[i], c = cs[i], out = [], miss = {};
+  if (!(a > 0) || i < 210 || I.ma200[i] == null || P.er[i] == null || P.atrP[i] == null || I.adx.adx[i] == null || !P.str[i]) return {reg:null, cands:out, miss};
+  const adx = I.adx.adx[i], er = P.er[i], atrP = P.atrP[i], s50 = P.sl50[i] == null ? 0 : P.sl50[i], hd = X.hd == null ? null : X.hd;
+  const m20 = I.ma20[i], m50 = I.ma50[i], m200 = I.ma200[i], dead = atrP < 0.10;
+  const trending = adx >= 20 && er >= 0.20, ranging = adx < 25 && er < 0.35 && Math.abs(s50) < 0.35;
+  const trendDir = m20 > m50 && s50 > 0.10 ? 1 : m20 < m50 && s50 < -0.10 ? -1 : 0;
+  const S = P.str[i], st = S[1] && S[1].ok && c.close > S[1].base ? 1 : S[-1] && S[-1].ok && -c.close > S[-1].base ? -1 : 0;
+  const reg = {kind:dead ? "dead" : trending ? "trend" : ranging ? "range" : "mixed", trendDir, st, adx, er, atrP, hd, s50, prof};
+  if (dead) return {reg, cands:out, miss};
+  const note = (key, txt) => { if (!(key in miss)) miss[key] = txt; };
+  const volx = I.volma[i] > 0 ? c.vol/I.volma[i] : 1, cvd20 = I.cvd[i] - I.cvd[i-20], pt = candlePat(cs, i, a), funding = X.funding, usdtChg = X.glob ? X.glob.usdtChg : null, vwi = P.vw[i];
+  const sqz = (() => { let m = 1; for (let k = i-10; k < i; k++) if (P.bbwP[k] != null) m = Math.min(m, P.bbwP[k]); return m; })();
+  [1, -1].forEach(d => {
+    if (prof === "long" && d < 0) return;
+    const H = k => d > 0 ? cs[k].high : -cs[k].low, Lw = k => d > 0 ? cs[k].low : -cs[k].high, Cl = k => d*cs[k].close, Op = k => d*cs[k].open;
+    const M50 = d*m50, M200 = d*m200, cl0 = Cl(i), rng = H(i) - Lw(i), body = cl0 - Op(i), closePos = rng > 0 ? (cl0 - Lw(i))/rng : 0.5;
+    const Kn = k => d > 0 ? I.stoch.k[k] : 100 - I.stoch.k[k], Dn = k => I.stoch.d[k] == null ? null : d > 0 ? I.stoch.d[k] : 100 - I.stoch.d[k];
+    const rsiN = k => d > 0 ? I.rsi[k] : 100 - I.rsi[k], patOk = pt && pt.dir === d;
+    const pre = k => k + (d > 0 ? "L" : "S"), price = v => d*v;
+    const crossed = (() => { for (let o = 0; o <= 1; o++){ const k = i - o; if (I.stoch.k[k] != null && I.stoch.k[k-1] != null && Dn(k) != null && Dn(k-1) != null && Kn(k) > Dn(k) && Kn(k-1) <= Dn(k-1) && Kn(k) < 60) return true; } return false; })();
+    const macdUp = I.macd.hist[i] != null && I.macd.hist[i-1] != null && d*(I.macd.hist[i] - I.macd.hist[i-1]) > 0;
+    const trigPts = () => { let t = 0; const b = body/a; t += b >= 1 ? 5 : b >= 0.6 ? 3 : b >= 0.3 ? 1 : 0; t += closePos >= 0.85 ? 3 : closePos >= 0.7 ? 2 : 0; if (patOk) t += 4; if (crossed) t += 3; if (macdUp) t += 2; return Math.min(15, t); };
+    /* funding and USDT dominance: a small bonus or a penalty; extreme funding against the trade is a veto */
+    const ctx = () => {
+      let t = 0, bad = false; const f = funding;
+      if (f != null){ const b1 = d > 0 ? f > 0.05 : f < -0.03, worse = d > 0 ? f > 0.1 : f < -0.06, good = d > 0 ? f < -0.01 : f > 0.05; t += worse ? -10 : b1 ? -6 : good ? 3 : 0; bad = worse; }
+      if (usdtChg != null) t += (d > 0 ? usdtChg <= -0.10 : usdtChg >= 0.10) ? 3 : (d > 0 ? usdtChg >= 0.10 : usdtChg <= -0.10) ? -2 : 0;
+      return {pts:Math.max(-10, Math.min(8, t)) + (atrP > 0.97 ? -2 : atrP >= 0.2 && atrP <= 0.9 ? 2 : 0), bad};
+    };
+    const roomR = R => { let near = null; (Z || []).forEach(z => { const dist = d > 0 ? z.lo - c.close : c.close - z.hi; if (dist > 0 && (near == null || dist < near)) near = dist; }); return near == null ? 3 : near/R; };
+    const roomPts = r => r >= 3 ? 15 : r >= 2 ? 10 : r >= 1.5 ? 6 : r >= 1 ? 2 : 0;
+    const trendPts = () => Math.min(20, (hd === d ? 14 : hd == null || hd === 0 ? 7 : 0) + (d*(m50 - m200) > 0 ? 4 : 0) + (trendDir === d ? 2 : 0));
+    const trendTxt = () => `${hd === d ? "higher timeframe agrees" : hd == null || hd === 0 ? "higher timeframe flat or unknown" : "higher timeframe is against it"}${d*(m50 - m200) > 0 ? ", 50 MA " + (d > 0 ? "above" : "below") + " 200 MA" : ""}`;
+    const zoneAt = probe => { let best = null; (Z || []).forEach(z => { const zl = d > 0 ? z.lo : -z.hi, zh = d > 0 ? z.hi : -z.lo; if ((d > 0 ? z.mid <= c.close : z.mid >= c.close) && probe >= zl - 0.5*a && probe <= zh + 0.5*a && (!best || z.str > best.str)) best = z; }); return best; };
+    const cx = ctx();
+    const mk = (setup, sl, lo, hi, parts, extra) => {
+      const plo = Math.min(price(lo), price(hi)), phi = Math.max(price(lo), price(hi)), lim = price(hi);
+      const q = Math.max(0, Math.min(100, Math.round(parts.reduce((s, x) => s + x.pts, 0))));
+      out.push(Object.assign({setup, dir:d, q, parts, c0:c.close, a, sl:price(sl), lo:plo, hi:phi, lim, R0:Math.abs(lim - price(sl)), i, volx, hr:X.hr, scalp:prof === "scalp", fundBad:cx.bad}, extra));
+    };
+    const ctxPart = () => ({k:"Context", max:10, pts:cx.pts, txt:`${funding != null ? "funding " + funding.toFixed(3) + "%" : "no funding data"}, volatility rank ${(atrP*100).toFixed(0)}%`});
+    const pbChecks = (key, S1, hdBlock) => null;
+    /* ---- structure pullback (mid-term): trend in higher highs and higher lows, pullback to a confluence of at least two levels, turn candle ---- */
+    if (sets.includes("sp")){
+      const key = pre("sp"), Sd = S[d];
+      if (!Sd || !Sd.ok) note(key, "no clean " + (d > 0 ? "higher highs and higher lows" : "lower highs and lower lows") + " structure on this timeframe");
+      else if (cl0 <= Sd.base) note(key, "the last " + (d > 0 ? "higher low" : "lower high") + " has been broken (change of character)");
+      else if (Sd.top - Sd.base < 2*a) note(key, "the last impulse leg is too small (needs 2 ATR)");
+      else if (i - Sd.topI < 2) note(key, "no pullback yet");
+      else {
+        let pbLow = Infinity, loI = i; for (let k = Sd.topI + 1; k <= i; k++) if (Lw(k) < pbLow){ pbLow = Lw(k); loI = k; }
+        const legSz = Sd.top - Sd.base, ret = (Sd.top - pbLow)/legSz;
+        if (ret > 0.786) note(key, `the pullback retraced ${(ret*100).toFixed(0)}% of the last leg (limit 79%)`);
+        else if (i - loI > 4) note(key, "the pullback low is old, waiting for a fresh turn from a new low");
+        else {
+          const conf = [];
+          if (pbLow >= Sd.top - 0.618*legSz - 0.3*a && pbLow <= Sd.top - 0.5*legSz + 0.3*a) conf.push("Fib 0.5-0.618");
+          if (Sd.topPrev < Sd.top && Math.abs(pbLow - Sd.topPrev) <= 0.5*a) conf.push("broken " + (d > 0 ? "high" : "low") + " now " + (d > 0 ? "support" : "resistance"));
+          if (Math.abs(pbLow - M50) <= 0.5*a) conf.push("50 MA");
+          const zn = zoneAt(pbLow); if (zn) conf.push((d > 0 ? "support" : "resistance") + " zone " + fmt(zn.mid, 0) + (zn.str === 2 ? " (strong)" : ""));
+          if (conf.length < 2) note(key, `price is not at a confluence (${conf.length} of 4 level signals: Fib 0.5-0.618, broken ${d > 0 ? "high" : "low"}, 50 MA, zone; needs 2)`);
+          else if (hd === -d) note(key, "the higher timeframe trend is against it");
+          else {
+            const trigA = body > 0 && cl0 > H(i-1) && closePos >= 0.6, trigB = body > 0 && !!patOk;
+            if (!(trigA || trigB)) note(key, "waiting for a turn candle (a close above the previous high, or a pattern)");
+            else {
+              const sl = pbLow - 0.25*a, lo = Math.max(cl0 - 0.35*a, sl + 0.6*(cl0 - sl)), hi = cl0 + 0.05*a, R0 = hi - sl;
+              if (R0 < 1.2*a) note(key, "the stop would be too tight (under 1.2 ATR, the costs would eat it)");
+              else if (R0 > 3*a) note(key, "the stop would be too far away (over 3 ATR)");
+              else {
+                const rr = roomR(R0), vdry = (() => { let s = 0, m = 0; for (let k = Sd.topI + 1; k < i; k++){ s += cs[k].vol; m++; } return m > 0 && s/m/Math.max(1e-9, I.volma[i]) < 0.9; })();
+                const parts = [
+                  {k:"Trend", max:20, pts:trendPts() + (st === d ? 0 : 0), txt:trendTxt()},
+                  {k:"Location", max:25, pts:Math.min(25, conf.length*8 + (conf.length >= 3 ? 1 : 0)), txt:conf.join(" + ") + `, retraced ${(ret*100).toFixed(0)}% of the leg`},
+                  {k:"Turn candle", max:15, pts:trigPts(), txt:`${trigB ? pt.name + (trigA ? " and " : "") : ""}${trigA ? "close above the previous high" : ""}${crossed ? ", Stoch RSI turned" : ""}`},
+                  {k:"Volume and flow", max:15, pts:(vdry ? 3 : 0) + (volx >= 1.2 ? 4 : 0) + (d*cvd20 > 0 ? 5 : 0) + (d*(I.cvd[i] - I.cvd[loI]) > 0 ? 3 : 0), txt:`${vdry ? "quiet pullback, " : ""}${volx >= 1.2 ? "volume on the turn, " : ""}${d*cvd20 > 0 ? "CVD agrees" : "CVD does not agree"}`},
+                  {k:"Room", max:15, pts:roomPts(rr), txt:rr >= 3 ? "open road to the next zone" : `next zone ${rr.toFixed(1)}R away`},
+                  ctxPart()
+                ];
+                mk("sp", sl, lo, hi, parts, {via:conf.join(" + "), roomR:rr, nearT:price(Sd.top), trig:trigB ? pt.name : "close above the previous high"});
+              }
+            }
+          }
+        }
+      }
+    }
+    /* ---- sweep and reclaim (scalp and mid-term): price takes a level, closes back inside it, on volume ---- */
+    if (sets.includes("sw")){
+      const key = pre("sw"), levels = [];
+      (Z || []).forEach(z => { if (d > 0 ? z.mid <= c.close : z.mid >= c.close) levels.push({lvl:d > 0 ? z.lo : -z.hi, pts:z.str === 2 ? 15 : 10, label:(d > 0 ? "support" : "resistance") + " zone " + fmt(z.mid, 0) + (z.str === 2 ? " (strong)" : "")}); });
+      const pd = d > 0 ? P.pdL[i] : P.pdH[i]; if (prof !== "long" && pd != null && tf !== "1d" && tf !== "1w") levels.push({lvl:d*pd, pts:10, label:"previous day " + (d > 0 ? "low " : "high ") + fmt(pd, 0)});
+      { let ex = Infinity; for (let k = i-40; k <= i-3; k++) if (Lw(k) < ex) ex = Lw(k); let touches = 0; for (let k = i-40; k <= i-3; k++) if (Lw(k) <= ex + 0.3*a) touches++; if (isFinite(ex)) levels.push({lvl:ex, pts:touches >= 2 ? 10 : 6, label:`40-candle range ${d > 0 ? "low" : "high"} ${fmt(price(ex), 0)}${touches >= 2 ? " (tested " + touches + " times)" : ""}`}); }
+      let best = null, why = "price has not swept a key level yet";
+      levels.forEach(lv => {
+        for (const s of [i, i-1]){
+          const dep = lv.lvl - Lw(s); if (dep < 0.15*a) continue;
+          if (dep > 1.5*a){ why = "the move through the level was too deep (over 1.5 ATR), it is a break, not a sweep"; continue; }
+          if (!(Cl(s) > lv.lvl)){ why = "price swept the level but has not closed back above it"; continue; }
+          if (s === i - 1 && !(Cl(i) > lv.lvl)) continue;
+          const vs = I.volma[s] > 0 ? cs[s].vol/I.volma[s] : 1; if (vs < 1.2){ why = `the sweep had no volume (${vs.toFixed(1)}x, needs 1.2x)`; continue; }
+          const rs = H(s) - Lw(s), wick = rs > 0 ? (Math.min(Op(s), Cl(s)) - Lw(s))/rs : 0;
+          const trigOk = s === i ? wick >= 0.4 && closePos >= 0.5 : cl0 > H(i-1) && closePos >= 0.55;
+          if (!trigOk){ why = "waiting for the reclaim candle to close strong"; continue; }
+          const sc = lv.pts + (dep <= 0.8*a ? 10 : 5); if (!best || sc > best.sc) best = {lv, s, dep, vs, wick, sc};
+        }
+      });
+      if (!best) note(key, why);
+      else if (trendDir === -d && adx >= 28) note(key, `a strong trend is running against it (ADX ${adx.toFixed(0)}), sweeps fail in that case`);
+      else {
+        const {lv, s, dep, vs, wick} = best; let opp = -Infinity; for (let k = i-40; k < i; k++) if (H(k) > opp) opp = H(k);
+        const swLow = Math.min(Lw(i), Lw(i-1)), sl = swLow - 0.2*a, lo = Math.max(cl0 - 0.35*a, sl + 0.6*(cl0 - sl)), hi = cl0 + 0.05*a, R0 = hi - sl;
+        if (R0 < 1.0*a) note(key, "the stop would be too tight (under 1 ATR)");
+        else if (R0 > 2.5*a) note(key, "the stop would be too far away (over 2.5 ATR)");
+        else {
+          let tgt = (lv.lvl + opp)/2; const VW = vwi != null ? d*vwi : null; if (prof === "scalp" && VW != null && VW > hi + 1.3*R0 && VW < tgt) tgt = VW;
+          const rr = roomR(R0), counter = hd === -d, cvdUp = d*(I.cvd[i] - I.cvd[i-4]) > 0;
+          const parts = [
+            {k:"Trend", max:20, pts:Math.max(0, Math.min(20, (hd === d ? 12 : hd == null || hd === 0 ? 9 : 2) + (trendDir === d ? 4 : 0) + (d*(m50 - m200) > 0 ? 4 : 0) - (counter ? 4 : 0))), txt:counter ? "counter-trend to the higher timeframe, take half size" : trendTxt()},
+            {k:"Location", max:25, pts:Math.min(25, lv.pts + (dep <= 0.8*a ? 10 : 5)), txt:`swept ${lv.label} by ${(dep/a).toFixed(1)} ATR and closed back`},
+            {k:"Reclaim candle", max:15, pts:Math.min(15, (wick >= 0.5 ? 6 : wick >= 0.4 ? 4 : 0) + (closePos >= 0.7 ? 4 : 2) + (patOk ? 5 : 0) + (crossed ? 2 : 0)), txt:`lower wick ${(wick*100).toFixed(0)}% of the sweep candle${patOk ? ", " + pt.name : ""}`},
+            {k:"Volume and flow", max:15, pts:(vs >= 1.5 ? 7 : 4) + (cvdUp ? 4 : 0) + (rsiN(i) < 35 ? 4 : rsiN(i) < 45 ? 2 : 0), txt:`volume ${vs.toFixed(1)}x average, ${cvdUp ? "CVD turning up" : "CVD not confirming"}, RSI ${I.rsi[i].toFixed(0)}`},
+            {k:"Room", max:15, pts:roomPts((tgt - hi)/R0), txt:`target ${((tgt - hi)/R0).toFixed(1)}R away`},
+            ctxPart()
+          ];
+          mk("sw", sl, lo, hi, parts, {via:lv.label, roomR:rr, nearT:price(tgt), t2x:price(Math.max(opp - 0.5*a, tgt + 0.5*R0)), counter, trig:"sweep and reclaim"});
+        }
+      }
+    }
+    /* ---- compression breakout with retest (mid-term): a tight range breaks on volume, enter on the retest of the broken edge ---- */
+    if (sets.includes("cb")){
+      const key = pre("cb"), hhN = d > 0 ? P.hh[i] : -P.ll[i], llN = d > 0 ? P.ll[i] : -P.hh[i];
+      if (hhN == null) note(key, "not enough history");
+      else if (sqz > 0.25) note(key, `no squeeze before the move (volatility rank low of ${(sqz*100).toFixed(0)}%, needs 25% or lower)`);
+      else if (cl0 < hhN + 0.3*a) note(key, "price has not closed beyond the 20-candle range by 0.3 ATR");
+      else if (body < 0.5*a || closePos < 0.65) note(key, "the breakout candle is not strong enough");
+      else if (volx < 1.5) note(key, `volume too low (${volx.toFixed(1)}x, needs 1.5x)`);
+      else if (hd === -d || trendDir === -d) note(key, "the trend is against the breakout");
+      else if (hhN - llN < 1.2*a) note(key, "the range is too narrow to trade");
+      else {
+        const mid = (hhN + llN)/2, lo = hhN - 0.25*a, hi = hhN + 0.25*a, sl = Math.min(mid, hi - 1.2*a), R0 = hi - sl;
+        if (R0 > 3*a) note(key, "the stop would be too far away (over 3 ATR)");
+        else {
+          const rr = roomR(R0), hgt = hhN - llN, zn = zoneAt(hhN), cvdUp = d*(I.cvd[i] - I.cvd[i-1]) > 0;
+          const parts = [
+            {k:"Trend", max:20, pts:trendPts(), txt:trendTxt()},
+            {k:"Compression", max:25, pts:Math.min(25, (0.25 - sqz)/0.25*12 + (adx < 22 ? 5 : 0) + (cl0 >= hhN + 0.6*a ? 4 : 2) + (zn ? 4 : 0)), txt:`squeeze rank ${(sqz*100).toFixed(0)}%, range ${(hgt/a).toFixed(1)} ATR, broke by ${((cl0 - hhN)/a).toFixed(1)} ATR${zn ? ", at a zone" : ""}`},
+            {k:"Breakout candle", max:15, pts:trigPts(), txt:`body ${(body/a).toFixed(1)} ATR, closed in the ${d > 0 ? "top" : "bottom"} ${((1 - closePos)*100).toFixed(0)}% of its range`},
+            {k:"Volume and flow", max:15, pts:(volx >= 2 ? 8 : 6) + (cvdUp ? 4 : 0) + (d*cvd20 > 0 ? 3 : 0), txt:`volume ${volx.toFixed(1)}x average${cvdUp ? ", CVD agrees" : ""}`},
+            {k:"Room", max:15, pts:roomPts(rr), txt:rr >= 3 ? "open road to the next zone" : `next zone ${rr.toFixed(1)}R away`},
+            ctxPart()
+          ];
+          mk("cb", sl, lo, hi, parts, {via:"20-candle range break, enter on the retest of " + fmt(price(hhN), 0), roomR:rr, nearT:price(hhN + hgt), trig:"strong close beyond the range"});
+        }
+      }
+    }
+    /* ---- VWAP pullback (scalp): trend day, pullback to the session VWAP, turn, flow agrees ---- */
+    if (sets.includes("vp")){
+      const key = pre("vp");
+      if (vwi == null) note(key, "no session VWAP yet");
+      else if (adx < 20 || trendDir !== d) note(key, `no trend to trade with (ADX ${adx.toFixed(0)}, needs 20 and the 20/50 MA pointing ${d > 0 ? "up" : "down"})`);
+      else if (hd !== d) note(key, "the higher timeframe does not agree");
+      else {
+        const VW = d*vwi; let pbLow = Infinity, loI = i; for (let k = i-5; k <= i; k++) if (Lw(k) < pbLow){ pbLow = Lw(k); loI = k; }
+        let ext = -Infinity; for (let k = i-14; k <= i-6; k++) if (Cl(k) > ext) ext = Cl(k);
+        if (!(ext >= VW + 0.7*a)) note(key, "price was not extended away from VWAP before this pullback");
+        else if (pbLow > VW + 0.5*a) note(key, "the pullback has not reached the session VWAP yet");
+        else if (pbLow < VW - 0.8*a || cl0 <= VW) note(key, "price is through the session VWAP, the pullback failed");
+        else if (!(body > 0 && cl0 > H(i-1))) note(key, "waiting for a turn candle that closes above the previous high");
+        else {
+          let rmin = 100; for (let k = i-5; k <= i; k++) rmin = Math.min(rmin, rsiN(k));
+          if (!(rsiN(i) > 40 && rmin <= 45)) note(key, `RSI has not turned back up from the pullback (RSI ${I.rsi[i].toFixed(0)})`);
+          else if (!(d*(I.cvd[i] - I.cvd[i-6]) > 0)) note(key, "buyers/sellers (CVD) do not agree over the last 6 candles");
+          else {
+            const sl = Math.min(pbLow - 0.1*a, cl0 - 1.2*a), lo = Math.max(cl0 - 0.35*a, sl + 0.6*(cl0 - sl)), hi = cl0 + 0.05*a, R0 = hi - sl;
+            if (R0 > 2.5*a) note(key, "the stop would be too far away (over 2.5 ATR)");
+            else {
+              const rr = roomR(R0), zn = zoneAt(pbLow), pdv = d > 0 ? P.pdH[i] : P.pdL[i];
+              const parts = [
+                {k:"Trend", max:20, pts:trendPts(), txt:trendTxt()},
+                {k:"Location", max:25, pts:Math.min(25, 12 + (Math.abs(pbLow - M50) <= 0.5*a ? 5 : 0) + (zn ? 6 : 0) + (pbLow >= VW - 0.1*a ? 3 : 0)), txt:`held the session VWAP ${fmt(vwi, 0)}${Math.abs(pbLow - M50) <= 0.5*a ? " + 50 MA" : ""}${zn ? " + zone " + fmt(zn.mid, 0) : ""}`},
+                {k:"Turn candle", max:15, pts:trigPts(), txt:`close above the previous high, RSI ${I.rsi[i].toFixed(0)}${crossed ? ", Stoch RSI turned" : ""}`},
+                {k:"Volume and flow", max:15, pts:(volx >= 1.2 ? 6 : 3) + 6 + (d*cvd20 > 0 ? 3 : 0), txt:`volume ${volx.toFixed(1)}x average, CVD rising`},
+                {k:"Room", max:15, pts:roomPts(rr), txt:rr >= 3 ? "open road to the next zone" : `next zone ${rr.toFixed(1)}R away`},
+                ctxPart()
+              ];
+              mk("vp", sl, lo, hi, parts, {via:"session VWAP " + fmt(vwi, 0), roomR:rr, trig:"close above the previous high"});
+            }
+          }
+        }
+      }
+    }
+    /* ---- Donchian trend (long-term): fresh close above the 20, 55 or 100 day high in a bull regime, wide chandelier trail, no fixed target ---- */
+    if (sets.includes("dc") && d > 0){
+      const key = pre("dc"), hiN = (idx, N) => { let h = -Infinity; for (let k = idx - N; k < idx; k++) if (cs[k].high > h) h = cs[k].high; return h; };
+      const slope200 = I.ma200[i-20] != null ? m200 - I.ma200[i-20] : 0;
+      if (!(c.close > m200) || slope200 < 0) note(key, "the market is not in a bull regime (needs the close above the rising 200 MA)");
+      else if (c.close > 2.5*m200) note(key, "price is more than 2.5x the 200 MA, too stretched to start a new position");
+      else {
+        let N = 0; for (const nn of [100, 55, 20]) if (c.close > hiN(i, nn) && cs[i-1].close <= hiN(i-1, nn)){ N = nn; break; }
+        if (!N) note(key, "no fresh close above the 20, 55 or 100 candle high");
+        else {
+          const sl = cl0 - 3.5*a, lo = cl0 - 0.1*a, hi = cl0 + 0.1*a, R0 = hi - sl, rr = roomR(R0);
+          const parts = [
+            {k:"Regime", max:25, pts:(m50 > m200 ? 8 : 0) + (slope200 > 0 ? 7 : 0) + (c.close > m50 ? 5 : 0) + (hd == null || hd >= 0 ? 5 : 0), txt:`${m50 > m200 ? "50 MA above 200 MA, " : ""}200 MA ${slope200 > 0 ? "rising" : "flat"}, close ${c.close > m50 ? "above" : "below"} the 50 MA`},
+            {k:"Breakout", max:25, pts:N >= 100 ? 25 : N >= 55 ? 19 : 12, txt:`fresh close above the ${N}-candle high`},
+            {k:"Trend strength", max:15, pts:Math.min(1, Math.max(0, (adx - 12)/12))*8 + Math.min(1, Math.max(0, er/0.25))*7, txt:`ADX ${adx.toFixed(0)}, efficiency ${er.toFixed(2)}`},
+            {k:"Volume and flow", max:15, pts:(volx >= 1.3 ? 5 : 2) + (cvd20 > 0 ? 5 : 0) + (cx.pts > 0 ? 5 : cx.pts === 0 ? 3 : 0), txt:`volume ${volx.toFixed(1)}x average${cvd20 > 0 ? ", CVD rising" : ""}`},
+            {k:"Room", max:10, pts:rr >= 2 ? 10 : rr >= 1 ? 5 : 0, txt:rr >= 3 ? "open road to the next zone" : `next zone ${rr.toFixed(1)}R away`},
+            {k:"Volatility", max:10, pts:atrP > 0.97 ? 0 : atrP >= 0.2 && atrP <= 0.9 ? 10 : 5, txt:`volatility rank ${(atrP*100).toFixed(0)}%`}
+          ];
+          mk("dc", sl, lo, hi, parts, {via:`${N}-candle high`, roomR:rr, mkt:true, part:0, trailNow:true, trailK:3.5, xN:Math.round(N/2), maxBars:400, rmax:4.2, rmin:2, t1x:price(cl0 + 8*R0), t2x:price(cl0 + 12*R0), trig:`close above the ${N}-candle high`});
+        }
+      }
+    }
+  });
+  return {reg, cands:out, miss};
+}
+/* per-candle candidates for the candles from..to (inclusive). Same job as btPre, for the Pro engine */
+function proPre(cs, I, hc, hdir, tf, from, to, hist, live, out){
+  const P = proPrep(cs, I, tf), pre = out || new Array(cs.length).fill(null), htfName = HTFMAP[tf], pv = pivots(cs, 5), hpv = hc && hc.length > 20 ? pivots(hc, 3) : null; let h = -1;
+  for (let j = Math.max(1, from); j <= to; j++){
+    const closeMs = (cs[j].time + TFSEC[tf])*1000 - 1;
+    if (hc) while (h+1 < hc.length && hc[h+1].closeMs <= closeMs) h++;
+    const hd = h >= 0 && hdir ? hdir[h] : null, fib = fibAt(cs, I.atr, j), a0 = I.atr[j];
+    let Z = null; if (a0 > 0) Z = srZones(srRaw(cs, pv, a0, j, SR_LOOK), hpv && h >= 0 ? srRaw(hc, hpv, a0, h, SR_HLOOK) : [], htfName, fib, a0);
+    const X = {cs, I, P, i:j, Z, fib, hd, tf, hr:new Date((cs[j].time + TFSEC[tf])*1000).getUTCHours(), funding:hist && hist.fund ? stepAt(hist.fund, closeMs, 86400000) : (live && j === to ? live.funding : null), glob:hist && hist.usdt ? usdtGlob(hist.usdt, closeMs) : (live && j === to ? live.glob : null)};
+    const r = proCands(X); pre[j] = {reg:r.reg, cands:r.cands, miss:r.miss, a:a0, e:cs[j].close, Z, fib};
+  }
+  return pre;
+}
+/* the plan: Target 1 is the nearest of "t1R times the risk" and the structure target (leg high, range mid, VWAP), Target 2 is farther out */
+function proPlan(cd, p){
+  const d = cd.dir, R = cd.R0, ref = cd.lim;
+  let t1;
+  if (cd.t1x != null) t1 = cd.t1x;
+  else if (cd.nearT != null){ const dn = d*(cd.nearT - ref); t1 = ref + d*(dn > 0 ? Math.min(p.t1R*R, dn) : p.t1R*R); }
+  else t1 = ref + d*p.t1R*R;
+  const t2 = cd.t2x != null ? cd.t2x : ref + d*Math.max(3, p.t1R + 1.5)*R;
+  return Object.assign({}, cd, {t1, t2});
+}
+/* hard vetoes. A signal that fails one of them is not shown, whatever its quality. Returns the reason or null */
+function proVeto(pl, p){
+  const costF = 2*(BT.cost/100)*pl.lim/pl.R0, d = pl.dir;
+  if (costF*100 > p.maxCost) return `costs would take ${Math.round(costF*100)}% of the risk (limit ${p.maxCost}%)`;
+  const dist1 = d*(pl.t1 - pl.lim)/pl.R0 - costF;
+  if (dist1 < p.minRR) return `Target 1 is only ${Math.max(0, dist1).toFixed(1)}R away after costs (needs ${p.minRR}R)`;
+  if (pl.fundBad) return "funding is extreme against this trade";
+  if (p.sess && pl.scalp && !((pl.hr >= 7 && pl.hr < 11) || (pl.hr >= 13 && pl.hr < 17))) return "outside the 07-11 and 13-17 UTC trading windows";
+  return null;
+}
+function proApply(pre, from, p){
+  const sigs = new Array(pre.length).fill(null);
+  for (let j = from; j < pre.length; j++){
+    const q = pre[j]; if (!q) continue; let best = null;
+    for (const cd of q.cands){
+      cd.veto = null; if (!p[cd.setup] || cd.q < p.minQ) continue;
+      const pl = proPlan(cd, p), v = proVeto(pl, p); cd.veto = v;
+      if (!v && (!best || pl.q > best.q)) best = pl;
+    }
+    if (best) sigs[j] = best;
+  }
+  return sigs;
+}
+/* trade simulation for the Pro engine. The entry is a limit order at the worse end of the entry range (or the next open for market setups), valid for fillBars candles.
+   Inside one candle the stop is checked before targets. The part sold at Target 1 leaves at the target, the stop moves to breakeven and trails; a time stop, a pause after a stop-out,
+   a pause after a losing streak and a daily loss limit limit overtrading. Donchian trades have no target: a wide trailing stop and a channel exit. */
+function proSim(cs, sigs, st, p, o){
+  const n = cs.length, cost = o.cost/100, trades = [], log = o.log; let pos = null, ord = null, pendExit = null, consec = 0, pauseUntil = -1; const coolT = {"1":-1, "-1":-1}, dayR = {}, dk = j => Math.floor(cs[j].time/86400);
+  const streakN = p.streakN || 3, dayLoss = p.dayLoss || 2;
+  const finish = (px, j, why) => {
+    const legs = pos.legs.concat({f:pos.rem, x:px}); let g = 0, cst = pos.e*cost, fx = 0, f = 0;
+    for (const l of legs){ g += l.f*(l.x - pos.e)*pos.d; cst += l.f*l.x*cost; fx += l.f*l.x; f += l.f; }
+    const R = (g - cst)/pos.risk; trades.push({d:pos.d, j0:pos.j0, j1:j, pin:pos.e, pout:fx/f, R, why, t1:pos.t1hit, setup:pos.setup, q:pos.q});
+    if (why === "stop") coolT[pos.d] = j + p.cool;
+    dayR[dk(j)] = (dayR[dk(j)] || 0) + R; if (R < 0){ consec++; if (consec >= streakN){ pauseUntil = cs[j].time + 86400; consec = 0; } } else consec = 0;
+    pos = null;
+  };
+  for (let j = st; j < n; j++){
+    const c = cs[j];
+    if (pendExit && pos) finish(c.open, j, pendExit); pendExit = null;
+    if (ord && !pos){
+      const d = ord.d, age = j - ord.j0; let fill = null;
+      if (!p.lim || ord.mkt) fill = c.open;
+      else if (d > 0){ if (c.open <= ord.lp) fill = c.open; else if (c.low <= ord.lp) fill = ord.lp; }
+      else { if (c.open >= ord.lp) fill = c.open; else if (c.high >= ord.lp) fill = ord.lp; }
+      if (fill == null){
+        const gone = d > 0 ? c.high >= ord.t1 || c.low <= ord.sl : c.low <= ord.t1 || c.high >= ord.sl;
+        const late = d > 0 ? c.close > ord.hi + 0.6*ord.a : c.close < ord.lo - 0.6*ord.a;
+        if (gone || late || age >= p.fillBars) ord = null;
+      } else {
+        const risk = (fill - ord.sl)*d;
+        if (risk >= (ord.rmin || 0.4)*ord.a && risk <= (ord.rmax || 3.2)*ord.a) pos = {d, e:fill, sl:ord.sl, t1:ord.t1, t2:ord.t2, risk, rem:1, legs:[], j0:j, t1hit:false, best:fill, a:ord.a, setup:ord.setup, q:ord.q, part:ord.part, trailK:ord.trailK, trailNow:ord.trailNow, xN:ord.xN, mb:ord.mb};
+        ord = null;
+      }
+    }
+    if (pos){
+      const d = pos.d;
+      if (d > 0 ? c.low <= pos.sl : c.high >= pos.sl){
+        const moved = d*(pos.sl - pos.e) > pos.e*1e-9;
+        finish(d > 0 ? Math.min(pos.sl, c.open) : Math.max(pos.sl, c.open), j, pos.t1hit ? (moved ? "trail" : "be") : pos.trailNow && moved ? "trail" : "stop");
+      } else {
+        const hit = px => d > 0 ? c.high >= px : c.low <= px;
+        if (!pos.t1hit && pos.part > 0 && hit(pos.t1)){ pos.legs.push({f:pos.part, x:pos.t1}); pos.rem = 1 - pos.part; pos.t1hit = true; if (pos.rem <= 1e-9) finish(pos.t1, j, "target"); }
+        else if (pos.t1hit && !p.trail && hit(pos.t2)) finish(pos.t2, j, "target");
+        if (pos){
+          pos.best = d > 0 ? Math.max(pos.best, c.close) : Math.min(pos.best, c.close);
+          if (pos.t1hit){
+            let ns = pos.e; if (p.trail) ns = d > 0 ? Math.max(ns, pos.best - pos.trailK*pos.a) : Math.min(ns, pos.best + pos.trailK*pos.a);
+            pos.sl = d > 0 ? Math.max(pos.sl, ns) : Math.min(pos.sl, ns);
+          } else if (pos.trailNow){
+            const ns = d > 0 ? pos.best - pos.trailK*pos.a : pos.best + pos.trailK*pos.a; pos.sl = d > 0 ? Math.max(pos.sl, ns) : Math.min(pos.sl, ns);
+          }
+          if (pos.xN && j > pos.j0){ let m = d > 0 ? Infinity : -Infinity; for (let k = j - pos.xN; k < j; k++){ if (d > 0 ? cs[k].low < m : cs[k].high > m) m = d > 0 ? cs[k].low : cs[k].high; } if (d > 0 ? c.close < m : c.close > m) pendExit = "channel"; }
+          if (j - pos.j0 >= (pos.t1hit ? pos.mb*4 : pos.mb)) finish(c.close, j, "time");
+        }
+      }
+    }
+    const sg = sigs[j];
+    if (sg && j < n-1){
+      if (pos){ if (sg.dir !== pos.d && !sg.mkt) pendExit = "rev"; }
+      else if (!ord && j >= coolT[sg.dir] && c.time >= pauseUntil && (dayR[dk(j)] || 0) > -dayLoss){
+        ord = {d:sg.dir, j0:j, lp:sg.lim, lo:sg.lo, hi:sg.hi, sl:sg.sl, t1:sg.t1, t2:sg.t2, a:sg.a, setup:sg.setup, q:sg.q, mkt:sg.mkt, rmin:sg.rmin, rmax:sg.rmax, part:sg.part != null ? sg.part : p.part, trailK:sg.trailK != null ? sg.trailK : p.trailK, trailNow:!!sg.trailNow, xN:sg.xN || 0, mb:sg.maxBars || p.maxBars};
+        if (log) log.push({j, sg});
+      }
+    }
+  }
+  if (o.state) o.state.pos = pos ? Object.assign({}, pos) : null;
+  if (pos) finish(cs[n-1].close, n-1, "end");
+  return trades;
+}
+
+/* ================= PRO ENGINE: live signal, settings, Lab ================= */
+const PRO = {live:{tf:null, map:new Map()}, lab:null, tune:null, trials:0};
+const engHTML = tf => { const e = cfgOf(tf).eng === "pro"; return `<button class="chip${e ? "" : " on"}" data-eng="classic">Classic (adds up checks)</button><button class="chip${e ? " on" : ""}" data-eng="pro">Pro (structure, setups, vetoes)</button>`; };
+function engBind(el, getTf, after){ el.onclick = e => { const b = e.target.closest("button"); if (!b || !b.dataset.eng) return; cfgOf(getTf()).eng = b.dataset.eng; saveCfg(); after(); }; }
+function proRulesHTML(tf){
+  const p = proCfg(tf), prof = proProf(tf), st = (k, d) => `<button class="chip" data-pr="${k}" data-d="${d}">${d < 0 ? "&minus;" : "+"}</button>`;
+  const on = (k, t) => `<button class="chip${p[k] ? " on" : ""}" data-pr="${k}">${t}: ${p[k] ? "On" : "Off"}</button>`;
+  const row = (k, label, val, unit) => `<div class="thr"><span>${label}</span>${st(k, -1)}<b>${val}</b>${st(k, 1)}<span>${unit}</span></div>`;
+  const blurb = {scalp:"VWAP pullback and sweep-and-reclaim. Only in the London and New York hours, and only when the costs are a small part of the risk.", mid:"Structure pullback to a confluence of levels, sweep and reclaim, compression breakout with a retest. Stops sit beyond the swing that invalidates the idea.", long:"Donchian trend entries in a bull regime, a wide trailing stop and no fixed target. Few signals a year, long holds."}[prof];
+  return `<div class="sub"><b>${PRO_PROFNAME[prof]}.</b> ${blurb}</div>
+  <div class="lbl">Setups the Pro engine may trade</div>
+  <div class="chips in wrap">${proSetupList(tf).map(k => on(k, PRO_SET[k])).join("")}</div>
+  ${row("minQ", "Minimum quality", p.minQ, "of 100")}
+  <div class="sub">A signal needs at least this score. Higher gives fewer but cleaner signals. The Lab shows which level worked on your own history.</div>
+  <div class="lbl">Hard vetoes (a signal is never shown if one fails)</div>
+  ${row("maxCost", "Costs at most", p.maxCost, "% of the risk")}
+  ${row("minRR", "Target 1 at least", p.minRR, "R away after costs")}
+  ${prof === "scalp" ? `<div class="chips in wrap"><button class="chip${p.sess ? " on" : ""}" data-pr="sess">Only 07-11 and 13-17 UTC: ${p.sess ? "On" : "Off"}</button></div>` : ""}
+  ${row("streakN", "Pause 24 h after", p.streakN, "losses in a row")}
+  ${row("dayLoss", "Stop for the day at", "-" + p.dayLoss, "R")}
+  <div class="lbl">Entry and exits</div>
+  <div class="chips in wrap"><button class="chip${p.lim ? " on" : ""}" data-pr="lim">Entry: ${p.lim ? "limit order in the range" : "market at the next open"}</button><button class="chip${p.trail ? " on" : ""}" data-pr="trail">Trailing stop: ${p.trail ? "On" : "Off"}</button></div>
+  ${row("t1R", "Target 1", p.t1R, "&times; the risk (R), or the structure target if nearer")}
+  ${row("part", "Sell at Target 1", Math.round(p.part*100) + "%", "of the position, then the stop moves to breakeven")}
+  ${p.trail ? row("trailK", "Trail the rest by", p.trailK, "&times; ATR") : `<div class="sub">Without the trailing stop the rest exits at Target 2 (3R) or at the stop.</div>`}
+  ${row("cool", "Pause after a stop-out", p.cool, "candles")}
+  ${row("maxBars", "Leave if Target 1 is not reached in", p.maxBars, "candles")}`;
+}
+function proBind(el, getTf, after){
+  el.onclick = e => {
+    const b = e.target.closest("button"); if (!b || !b.dataset.pr) return; const p = proCfg(getTf()), k = b.dataset.pr, d = +b.dataset.d || 0;
+    const step = {minQ:5, t1R:0.25, part:0.25, trailK:0.5, cool:2, maxBars:4, maxCost:5, minRR:0.1, streakN:1, dayLoss:0.5}, rng = {minQ:[30, 90], t1R:[0.5, 3], part:[0, 1], trailK:[1, 5], cool:[0, 30], maxBars:[4, 120], maxCost:[5, 80], minRR:[0.5, 3], streakN:[2, 10], dayLoss:[1, 10]};
+    if (typeof PRO_DEF[k] === "boolean") p[k] = !p[k];
+    else if (step[k]) p[k] = Math.round(Math.min(rng[k][1], Math.max(rng[k][0], p[k] + d*step[k]))*100)/100;
+    saveCfg(); after();
+  };
+}
+function engineUI(){
+  const pro = cfgOf(S.tf).eng === "pro";
+  $("proBox").hidden = !pro; $("classicCard").hidden = pro;
+  $("engSw").innerHTML = engHTML(S.tf); $("engTf").textContent = S.tf === "1w" ? "1W" : S.tf;
+  $("rulesProSig").innerHTML = pro ? proRulesHTML(S.tf) : "";
+}
+/* the live Pro result: candidates for the last closed candle, plus a short replay of the last candles so that the cooldown and the fill window match the backtest */
+function proLive(){
+  const cs = S.candles, n = cs.length, i = n-2, I = S.I; if (n < 260 || !I.ma200 || i < 215 || !(I.atr[i] > 0)) return null;
+  const p = proCfg(S.tf), P = proPrep(cs, I, S.tf), from = Math.max(211, i - 139);
+  if (PRO.live.tf !== S.tf) PRO.live = {tf:S.tf, map:new Map()};
+  const M = PRO.live.map; let need = -1; for (let j = from; j <= i; j++) if (!M.has(cs[j].time)){ need = j; break; }
+  if (need >= 0){
+    const hc = S.htfCs && S.htfCs.length > 20 ? S.htfCs : null, hdir = hc ? htfDirs(hc) : null;
+    const pre = proPre(cs, I, hc, hdir, S.tf, need, i, null, {funding:S.funding, glob:S.glob});
+    for (let j = need; j <= i; j++) if (pre[j]) M.set(cs[j].time, pre[j]);
+  }
+  const arr = new Array(n).fill(null); for (let j = from; j <= i; j++) arr[j] = M.get(cs[j].time) || null;
+  const sigs = proApply(arr, from, p), log = [], state = {}, trades = proSim(cs.slice(0, i + 1), sigs.slice(0, i + 1), from, p, {cost:BT.cost, log, state});
+  const cur = arr[i], e = cs[n-1].close; let act = null, expired = null;
+  const last = log.length ? log[log.length-1] : null;
+  if (last && last.j > i - p.fillBars){
+    const sg = last.sg, plan = {dir:sg.dir > 0 ? "BUY" : "SELL", lo:sg.lo, hi:sg.hi, sl:sg.sl, t1:sg.t1, a:sg.a}, stt = planStatus(plan, e);
+    if (["stop", "t1", "late"].includes(stt.k)) expired = {sg, stt, j:last.j}; else act = {sg, stt, j:last.j, plan};
+  }
+  let blackout = null;
+  if (act && proProf(S.tf) !== "long"){ const now = Date.now(), pre = proProf(S.tf) === "scalp" ? 1800e3 : 7200e3, post = proProf(S.tf) === "scalp" ? 1800e3 : 3600e3; const ev = EVENTS.find(x => !x.strat && now > x.ts - pre && now < x.ts + post); if (ev) blackout = ev; }
+  return {p, cur, act, expired, state, trades, from, i, e, blackout};
+}
+function proSignalCore(){
+  const R = proLive(), el = $("sig-main"); engineUI(); syncCfgUI();
+  const clr = () => { ["s-entry", "s-sl", "s-t1", "s-t2", "s-rr", "s-atr"].forEach(id => { $(id).textContent = "--"; }); $("sig-plan").textContent = ""; $("sig-room").textContent = ""; };
+  if (!R || !R.cur || !R.cur.reg){ el.textContent = "…"; el.className = "big neu"; $("sig-tf").textContent = `Timeframe ${S.tf}, Pro engine`; $("sig-score").textContent = "Waiting for enough candles…"; clr(); $("proReg").textContent = ""; $("proList").innerHTML = ""; S.sig = {dir:"WAIT", sc:0, tf:S.tf, entry:S.candles.length ? S.candles[S.candles.length-1].close : 0, pro:true}; return; }
+  const {cur, expired, p} = R, reg = cur.reg, hold = R.act && R.blackout ? R.act : null, act = hold ? null : R.act, sg = act ? act.sg : null, dir = act ? (sg.dir > 0 ? "BUY" : "SELL") : "WAIT", a = cur.a, e = R.e, prof = proProf(S.tf);
+  el.textContent = dir; el.className = "big " + (dir === "BUY" ? "buy" : dir === "SELL" ? "sell" : "neu");
+  $("sig-tf").textContent = `Timeframe ${S.tf}, last closed candle, Pro engine, ${PRO_PROFNAME[prof].toLowerCase()}`;
+  const kind = {trend:"Trending", range:"Ranging", mixed:"Mixed, no clear trend or range", dead:"Dead, too little movement"}[reg.kind];
+  const stT = reg.st > 0 ? "higher highs and higher lows" : reg.st < 0 ? "lower highs and lower lows" : "no clean structure";
+  const lab = PRO.lab && PRO.lab.tf === S.tf && PRO.lab.score ? PRO.lab.score : null;
+  $("proReg").innerHTML = `<b>Market: ${esc(kind)}.</b> Structure: ${stT}. ADX ${reg.adx.toFixed(0)}, higher timeframe ${reg.hd == null ? "unknown" : reg.hd > 0 ? "up" : reg.hd < 0 ? "down" : "flat"}, volatility rank ${(reg.atrP*100).toFixed(0)}%. <b>Strategy grade: ${lab ? lab.grade + " (" + lab.word + ", " + lab.n + " test trades)" : "not tested yet, run the Lab"}.</b>`;
+  const costOf = x => 2*(BT.cost/100)*x.lim/x.R0*100;
+  if (sg){
+    const long = sg.dir > 0, ref = sg.lim, rr1 = Math.abs(sg.t1 - ref)/sg.R0, rr2 = Math.abs(sg.t2 - ref)/sg.R0, part = sg.part != null ? sg.part : p.part, tk = sg.trailK != null ? sg.trailK : p.trailK, dc = sg.setup === "dc";
+    $("sig-score").textContent = `Pro · ${PRO_SET[sg.setup]} · quality ${sg.q} of 100 · costs ${costOf(sg).toFixed(0)}% of the risk`;
+    $("s-entry").textContent = `${fmt(sg.lo, 0)} to ${fmt(sg.hi, 0)}`; $("s-sl").textContent = fmt(sg.sl, 0); $("s-t1").textContent = dc ? "none" : fmt(sg.t1, 0);
+    $("s-t2").textContent = dc || p.trail ? "trail" : fmt(sg.t2, 0); $("s-rr").textContent = dc ? "open" : "1 : " + rr1.toFixed(1) + (p.trail ? " / open" : " / " + rr2.toFixed(1)); $("s-atr").textContent = fmt(sg.a, 0);
+    const stt = act.stt, when = fmtDT(S.candles[act.j].time);
+    const how = dc ? `Enter at the next open (market). No fixed target: trail the stop ${tk} ATR below the highest close, and leave on a close under the ${sg.xN}-candle low.` : `${p.lim ? "Place a limit order at " + fmt(ref, 0) + " or better." : "Enter at market."} Sell ${Math.round(part*100)}% at Target 1, then move the stop to your entry${p.trail ? " and trail the rest by " + tk + " ATR" : ""}.${sg.counter ? " Counter-trend to the higher timeframe: use half size." : ""}`;
+    $("sig-plan").innerHTML = `Plan fixed from the ${esc(when)} candle (${esc(sg.trig)}${sg.via ? ", " + esc(sg.via) : ""}). ${how}<br><b style="color:${stt.c}">${esc(stt.t)}</b>`;
+    $("sig-room").textContent = sg.roomR != null ? (sg.roomR >= 3 ? "Open road to the next opposing zone." : `Next opposing zone is ${sg.roomR.toFixed(1)}R away.`) : "";
+    $("sig-room").style.color = sg.roomR != null && sg.roomR < 1.5 ? "var(--acc)" : "var(--mut)";
+    S.sig = {dir, sc:sg.q, tf:S.tf, entry:e, lo:sg.lo, hi:sg.hi, sl:sg.sl, t1:sg.t1, t2:sg.t2, pro:true, setup:PRO_SET[sg.setup], q:sg.q, trail:dc || p.trail, part};
+    $("proList").innerHTML = sg.parts.map(x => `<li><span>${esc(x.k)}<small>${esc(x.txt)}</small></span><b class="${x.pts >= x.max*0.6 ? "buy" : x.pts <= 0 ? "sell" : "neu"}">${Math.round(x.pts)}/${x.max}</b></li>`).join("");
+  } else {
+    clr(); $("s-atr").textContent = fmt(a, 0);
+    const best = cur.cands.slice().sort((x, y) => y.q - x.q)[0];
+    $("sig-score").textContent = best ? `Pro · best candidate: ${PRO_SET[best.setup]} ${best.dir > 0 ? "long" : "short"}, quality ${best.q}${best.q < p.minQ ? " (needs " + p.minQ + ")" : !p[best.setup] ? " (this setup is switched off)" : best.veto ? " (blocked)" : ""}` : `Pro · no setup is complete`;
+    if (hold){ const ev = R.blackout; $("sig-plan").innerHTML = `<b style="color:var(--acc)">News window: ${esc(EVT_LABEL[ev.kind] || ev.kind)} ${esc(evIn(ev.ts, Date.now()))}.</b> A ${hold.sg.dir > 0 ? "BUY" : "SELL"} plan from the ${esc(fmtDT(S.candles[hold.j].time))} candle is on hold until the news has passed.`; }
+    else if (expired) $("sig-plan").innerHTML = `<b style="color:var(--acc)">The ${esc(fmtDT(S.candles[expired.j].time))} ${expired.sg.dir > 0 ? "BUY" : "SELL"} plan has expired.</b> ${esc(expired.stt.t)}`;
+    const d = reg.trendDir || reg.hd || 0, M = cur.miss || {}, why = (k, dd) => M[k + (dd > 0 ? "L" : "S")] || "";
+    const rows = proSetupList(S.tf).map(k => { const t = d === 0 ? [why(k, 1) && "long: " + why(k, 1), why(k, -1) && "short: " + why(k, -1)].filter(Boolean).join("; ") : why(k, d) || why(k, -d); return {k, t:t || "waiting for the setup"}; });
+    if (best && best.veto) rows.unshift({k:"Blocked by a veto", t:`${PRO_SET[best.setup]} ${best.dir > 0 ? "long" : "short"}: ${best.veto}`, hot:true});
+    S.sig = {dir:"WAIT", sc:0, tf:S.tf, entry:e, pro:true, q:best ? best.q : 0};
+    $("proList").innerHTML = rows.map(x => `<li class="${x.k === "Blocked by a veto" || p[x.k] ? "" : "off"}"><span>${esc(PRO_SET[x.k] || x.k)}<small>${esc(x.t)}</small></span><b class="neu">${x.hot ? "veto" : "wait"}</b></li>`).join("");
+  }
+  if (R.state && R.state.pos && R.state.pos.j0 >= R.i - 150){ const q = R.state.pos; $("proList").insertAdjacentHTML("beforeend", `<li><span>Replay of the last trade<small>If you took it: entry ${fmt(q.e, 0)}, stop now ${fmt(q.sl, 0)}${q.t1hit ? ", Target 1 reached" : ""}. This is a simulation, not your account.</small></span><b class="neu">open</b></li>`); }
+  renderSR();
+}
+
+/* ---------- Lab: data, pre-computation, report ---------- */
+const labSet = t => { $("labStat").textContent = t; };
+const LABQ = [[30, 40], [40, 50], [50, 60], [60, 70], [70, 101]];
+async function labPrep(){
+  BT.force = true; BT.retry = false;
+  const tf = BT.tf; await btData(); const C = BT.cache, cs = C.cs, st = 210, n = cs.length;
+  if (n < st + 80) throw new Error("Not enough history for this timeframe.");
+  const key = Object.keys(C.hist).filter(id => C.avail[id]).sort().join(",") + "|" + st, pause = () => new Promise(r => setTimeout(r, 0));
+  if (!C.proPre || C.proKey !== key){
+    const out = new Array(n).fill(null); let j = st;
+    while (j < n){ const to = Math.min(n-1, j + 299); proPre(cs, C.I, C.hc, C.hdir, tf, j, to, C.hist, null, out); j = to + 1; labSet(`Preparing Pro signals… ${Math.round(j/n*100)}%`); await pause(); }
+    C.proPre = out; C.proKey = key;
+  }
+  return {C, cs, st, n, pre:C.proPre, p:proCfg(tf)};
+}
+const labSegs = (tr, st, n, risk) => { const k = 5, out = []; for (let s = 0; s < k; s++){ const a = st + (n - st)*s/k, b = st + (n - st)*(s+1)/k, t = tr.filter(x => x.j0 >= a && x.j0 < b), z = btStats(t, risk); out.push({n:t.length, avgR:z.avgR, tot:z.tot, wr:z.wr}); } return out; };
+const labAgg = rows => { const n = rows.length; if (!n) return {n:0, hit:0, avg:0, mfe:0}; return {n, hit:rows.filter(r => r.res >= 1).length/n, avg:rows.reduce((s, r) => s + r.res, 0)/n, mfe:rows.reduce((s, r) => s + r.mfe, 0)/n}; };
+function proEdge(cs, pre, st, N){
+  const n = cs.length, rows = [], last = {};
+  for (let j = st; j < n - 1; j++){
+    const q = pre[j]; if (!q) continue;
+    for (const cd of q.cands){
+      if (cd.q < 30) continue; const key = cd.setup + cd.dir; if (last[key] != null && j - last[key] < 6) continue; last[key] = j;
+      const R = cd.R0, d = cd.dir, end = Math.min(n-1, j + N); let res = null, mfe = 0;
+      for (let k = j+1; k <= end; k++){ const c = cs[k], adv = d > 0 ? (cd.c0 - c.low)/R : (c.high - cd.c0)/R, fav = d > 0 ? (c.high - cd.c0)/R : (cd.c0 - c.low)/R; if (adv >= 1){ res = -1; break; } if (fav > mfe) mfe = fav; if (fav >= 1){ res = 1; break; } }
+      if (res == null){ if (j + N > n-1) continue; res = Math.max(-1, Math.min(1, d*(cs[end].close - cd.c0)/R)); }
+      rows.push({j, setup:cd.setup, d, q:cd.q, res, mfe, kind:q.reg ? q.reg.kind : "?", agree:q.reg ? (q.reg.hd === d ? 1 : q.reg.hd === -d ? -1 : 0) : 0});
+    }
+  }
+  return rows;
+}
+function clsEdge(cs, pre, st, H){
+  const out = {}, lastJ = {}; FACTORS.forEach(f => { out[f.id] = {up:{n:0, hit:0, sum:0}, dn:{n:0, hit:0, sum:0}}; });
+  for (let j = st; j < cs.length - H; j++){
+    const q = pre[j]; if (!q || !(q.a > 0)) continue; const fwd = (cs[j+H].close - cs[j].close)/q.a;
+    FACTORS.forEach(f => { const v = q.pts[f.id]; if (v == null || v === 0) return; if (lastJ[f.id] != null && j - lastJ[f.id] < H) return; lastJ[f.id] = j; const sg = v > 0 ? 1 : -1, b = out[f.id][sg > 0 ? "up" : "dn"]; b.n++; b.sum += sg*fwd; if (sg*fwd > 0) b.hit++; });
+  }
+  return out;
+}
+function firstTouch(cs, j, d, sl, t1, N){ const end = Math.min(cs.length-1, j + N); for (let k = j+1; k <= end; k++){ const c = cs[k]; if (d > 0 ? c.low <= sl : c.high >= sl) return -1; if (d > 0 ? c.high >= t1 : c.low <= t1) return 1; } return end - j >= N ? 0 : null; }
+function clsSignalCheck(cs, sigs, st, N){
+  let prev = sigs[st-1] ? sigs[st-1].dir : "WAIT", n = 0, w = 0, l = 0, z = 0;
+  for (let j = st; j < sigs.length; j++){ const s = sigs[j]; if (!s) continue; if (s.dir !== "WAIT" && s.dir !== prev){ const d = s.dir === "BUY" ? 1 : -1, r = firstTouch(cs, j, d, s.sl, s.t1, N); if (r != null){ n++; if (r > 0) w++; else if (r < 0) l++; else z++; } } prev = s.dir; }
+  return {n, w, l, z};
+}
+/* scorecard: honest numbers for one set of trades. Grade A needs 200+ trades, B needs 100+; anything less is "unproven" */
+function labScore(trades, cs, st, n, pre, p, risk, cost){
+  const R = trades.map(t => t.R), m = R.length, mean = a => a.length ? a.reduce((x, y) => x + y, 0)/a.length : 0; let seed = 12345; const rnd = () => (seed = (seed*1664525 + 1013904223) % 4294967296)/4294967296;
+  let lo = null, hi = null; if (m >= 5){ const bs = []; for (let b = 0; b < 600; b++){ let s0 = 0; for (let k = 0; k < m; k++) s0 += R[Math.floor(rnd()*m)]; bs.push(s0/m); } bs.sort((x, y) => x - y); lo = bs[Math.floor(0.025*bs.length)]; hi = bs[Math.floor(0.975*bs.length)]; }
+  const w = R.filter(x => x > 0).length, z = 1.96, ph = m ? w/m : 0, den = 1 + z*z/Math.max(1, m), ctr = ph + z*z/(2*Math.max(1, m)), sp = Math.sqrt(ph*(1 - ph)/Math.max(1, m) + z*z/(4*Math.max(1, m)*Math.max(1, m)));
+  const wl = m ? Math.max(0, (ctr - z*sp)/den) : 0, wh = m ? Math.min(1, (ctr + z*sp)/den) : 0;
+  let eq = 0, pk = 0, dd = 0, run = 0, streak = 0; R.forEach(x => { eq += x; pk = Math.max(pk, eq); dd = Math.max(dd, pk - eq); if (x < 0){ run++; streak = Math.max(streak, run); } else run = 0; });
+  const net = mean(R), g0 = mean(proSim(cs, proApply(pre, st, p), st, p, {cost:0}).map(t => t.R)), costShare = g0 > 0 ? Math.max(0, (g0 - net)/g0) : null;
+  const at = (q, c2) => mean(proSim(cs, proApply(pre, st, q), st, q, {cost:c2}).map(t => t.R));
+  const vars = [{t1R:p.t1R*0.75}, {t1R:p.t1R*1.25}, {trailK:p.trailK*0.75}, {trailK:p.trailK*1.25}, {minQ:p.minQ - 5}, {minQ:p.minQ + 5}], plateau = vars.filter(v => at(Object.assign({}, p, v), cost) > 0).length;
+  const c2 = at(p, cost*2); proApply(pre, st, p);
+  let wfPos = 0; for (let k = 0; k < 4; k++){ const a0 = st + (n - st)*k/4, b0 = st + (n - st)*(k+1)/4, t = trades.filter(x => x.j0 >= a0 && x.j0 < b0); if (t.length && mean(t.map(x => x.R)) > 0) wfPos++; }
+  const pos = R.filter(x => x > 0).reduce((x, y) => x + y, 0), neg = -R.filter(x => x < 0).reduce((x, y) => x + y, 0);
+  let grade = "C", word = m < 30 ? "no information, under 30 trades" : m < 100 ? "unproven, under 100 trades" : "unproven";
+  const stable = plateau >= 5 && wfPos >= 3;
+  if (m >= 200 && lo != null && lo > 0 && c2 > 0 && stable){ grade = "A"; word = "credible"; }
+  else if (m >= 100 && net > 0.15 && lo != null && lo >= -0.1 && stable){ grade = "B"; word = "promising, trade it at half size"; }
+  else if (m >= 100) word = net <= 0 ? "no edge found" : "unproven, not stable enough";
+  return {n:m, avgR:net, lo, hi, wr:ph, wl, wh, pf:neg > 0 ? pos/neg : (pos > 0 ? 99 : 0), dd, streak, costShare, c2, plateau, wfPos, grade, word};
+}
+const pcS = x => (x*100).toFixed(0) + "%";
+const sgnN = x => x > 0.005 ? "buy" : x < -0.005 ? "sell" : "neu";
+async function runLab(){
+  if (BT.busy) return; BT.busy = true; labBusy(true);
+  try {
+    const {C, cs, st, n, pre, p} = await labPrep(), pause = () => new Promise(r => setTimeout(r, 0)); labSet("Testing…"); await pause();
+    const tf = BT.tf, risk = BT.risk, cost = BT.cost;
+    const sigs = proApply(pre, st, p), trades = proSim(cs, sigs, st, p, {cost}), sPro = btStats(trades, risk);
+    const cp = btPreFor(C, st), cf = BC(), csig = btApply(cp, st, cf.sel, cf.thr, {sr:!!cf.sel.sr, snap:S.srSnap}), ctr = btSim(cs, csig, st, {tp:BT.tp, cost, exitWait:BT.wait}), sCls = btStats(ctr, risk);
+    labSet("Measuring the edge…"); await pause();
+    const edge = proEdge(cs, pre, st, 48), ce = clsEdge(cs, cp, st, 8), sc = clsSignalCheck(cs, csig, st, 48);
+    const bySetup = proSetupList(tf).map(k => { const t = trades.filter(x => x.setup === k); return {k, s:btStats(t, risk), e:labAgg(edge.filter(x => x.setup === k && x.q >= p.minQ))}; });
+    const byQ = LABQ.map(([a, b]) => ({a, b, t:btStats(trades.filter(x => x.q >= a && x.q < b), risk), e:labAgg(edge.filter(x => x.q >= a && x.q < b))}));
+    const byKind = ["trend", "range", "mixed"].map(k => ({k, e:labAgg(edge.filter(x => x.kind === k && x.q >= p.minQ))}));
+    const byHtf = [[1, "with the higher timeframe"], [0, "higher timeframe flat or unknown"], [-1, "against the higher timeframe"]].map(([v, t]) => ({t, e:labAgg(edge.filter(x => x.agree === v && x.q >= p.minQ))}));
+    const bh = cs[n-1].close/cs[st].open - 1;
+    PRO.lab = {tf, n, st, t0:cs[st].time, t1:cs[n-1].time, p:{...p}, risk, cost, trades, sPro, sCls, score:labScore(trades, cs, st, n, pre, p, risk, cost), segP:labSegs(trades, st, n, risk), segC:labSegs(ctr, st, n, risk), bySetup, byQ, byKind, byHtf, ce, sc, ctrS:{n:ctr.length, wr:sCls.wr, avgR:sCls.avgR}, bh, cs, ts:Date.now(),
+      data:{notes:Object.values(C.notes), err:{...C.err}, avail:{...C.avail}}, cls:{thr:cf.thr, ticks:FACTORS.filter(f => cf.sel[f.id] && btCan(f.id, C.avail)).length}};
+    renderLab(); labSet(`Done. ${sPro.n} Pro trades and ${sCls.n} Classic trades in ${fmt(n - st)} candles.`);
+  } catch(e){ labSet("Could not finish: " + (e && e.message ? e.message : "error")); }
+  finally { BT.busy = false; labBusy(false); }
+}
+function labBusy(b){ ["labRun", "labTuneBtn", "labReload"].forEach(id => { const el = $(id); if (el) el.disabled = b; }); }
+const labSegHTML = (a, b) => `<tr><td>Pro</td>${a.map(x => `<td class="${sgnN(x.avgR)}">${x.n ? rS(x.avgR) + " · " + x.n : "--"}</td>`).join("")}</tr><tr><td>Classic</td>${b.map(x => `<td class="${sgnN(x.avgR)}">${x.n ? rS(x.avgR) + " · " + x.n : "--"}</td>`).join("")}</tr>`;
+function labReportText(L){
+  const f = x => x.n ? `${x.n} trades, win ${pcS(x.wr)}, avg ${rS(x.avgR)}, PF ${pfS(x.pf)}, return ${btPct(x.ret)}, max DD -${(x.dd*100).toFixed(1)}%` : "no trades";
+  const e = x => x.n ? `n ${x.n}, reached +1R first ${pcS(x.hit)}, avg ${x.avg.toFixed(2)}R, avg best move ${x.mfe.toFixed(2)}R` : "n 0";
+  const lines = [];
+  lines.push(`BTC Terminal Lab report`);
+  lines.push(`Timeframe ${L.tf}, ${fmt(L.n - L.st)} candles, ${btDate(L.t0, L.tf)} to ${btDate(L.t1, L.tf)}, costs ${L.cost}% per side, risk ${L.risk}% per trade. Buy & hold ${btPct(L.bh)}.`);
+  lines.push(`Data: ${L.data.notes.join(" | ") || "price only"}${Object.keys(L.data.err).length ? " | FAILED: " + Object.keys(L.data.err).map(k => k + " (" + L.data.err[k] + ")").join(", ") : ""}`);
+  const p = L.p; lines.push(`Pro settings: min quality ${p.minQ}, profile ${proProf(L.tf)}, setups ${proSetupList(L.tf).filter(k => p[k]).join("+")}, costs max ${p.maxCost}% of risk, Target 1 at least ${p.minRR}R, Target 1 ${p.t1R}R sell ${Math.round(p.part*100)}%, ${p.trail ? "trail " + p.trailK + " ATR" : "Target 2 at 3R"}, ${p.lim ? "limit entry" : "market entry"}, pause ${p.cool}, time stop ${p.maxBars}`);
+  if (L.score){ const z = L.score; lines.push(`SCORECARD: grade ${z.grade} (${z.word}). ${z.n} trades, expectancy ${rS(z.avgR)} (95% range ${z.lo == null ? "-" : rS(z.lo)} to ${z.hi == null ? "-" : rS(z.hi)}), win ${pcS(z.wr)} (95% range ${pcS(z.wl)}-${pcS(z.wh)}), PF ${pfS(z.pf)}, max drawdown ${z.dd.toFixed(1)}R, longest losing streak ${z.streak}, costs ${z.costShare == null ? "-" : pcS(z.costShare)} of gross, at double costs ${rS(z.c2)}, nearby settings positive ${z.plateau}/6, positive windows ${z.wfPos}/4, variants tried so far ${PRO.trials}`); }
+  lines.push(`PRO: ${f(L.sPro)}`); lines.push(`CLASSIC (threshold ${L.cls.thr}, ${L.cls.ticks} checks): ${f(L.sCls)}`);
+  lines.push(`5 equal periods, avg R and trades. Pro: ${L.segP.map(x => x.n ? rS(x.avgR) + "/" + x.n : "-").join("  ")} | Classic: ${L.segC.map(x => x.n ? rS(x.avgR) + "/" + x.n : "-").join("  ")}`);
+  L.bySetup.forEach(x => lines.push(`Setup ${PRO_SET[x.k]} (${x.k}): trades ${f(x.s)} || ideal test ${e(x.e)}`));
+  L.byQ.forEach(x => lines.push(`Quality ${x.a}-${Math.min(100, x.b - 1)}: ${x.t.n ? x.t.n + " trades, avg " + rS(x.t.avgR) + ", win " + pcS(x.t.wr) : "no trades"} || ideal test ${e(x.e)}`));
+  L.byKind.forEach(x => lines.push(`Market ${x.k}: ideal test ${e(x.e)}`)); L.byHtf.forEach(x => lines.push(`${x.t}: ideal test ${e(x.e)}`));
+  lines.push(`Classic checks, mean move in the check's direction over 8 candles (ATR units), hit rate: ` + FACTORS.map(fc => { const o = L.ce[fc.id], nn = o.up.n + o.dn.n; return nn ? `${fc.id} ${((o.up.sum + o.dn.sum)/nn).toFixed(2)} ${pcS((o.up.hit + o.dn.hit)/nn)} n${nn}` : null; }).filter(Boolean).join("; "));
+  lines.push(`Classic signals, 48 candles, entry at the signal close, no costs: ${L.sc.n} signals, Target 1 first ${L.sc.n ? pcS(L.sc.w/L.sc.n) : "-"}, stop first ${L.sc.n ? pcS(L.sc.l/L.sc.n) : "-"}, neither ${L.sc.n ? pcS(L.sc.z/L.sc.n) : "-"}. Simulated trades: win ${pcS(L.ctrS.wr)}, avg ${rS(L.ctrS.avgR)}.`);
+  return lines.join("\n");
+}
+function renderLab(){
+  const L = PRO.lab, out = $("labOut"); if (!L){ out.innerHTML = ""; return; }
+  const s = L.sPro, c = L.sCls, p = L.p, T = {...L}, pos = L.segP.filter(x => x.n && x.avgR > 0).length, posC = L.segC.filter(x => x.n && x.avgR > 0).length;
+  const eRow = (name, e) => `<tr><td>${name}</td><td>${e.n}</td><td>${e.n ? pcS(e.hit) : "--"}</td><td class="${sgnN(e.avg)}">${e.n ? (e.avg >= 0 ? "+" : "") + e.avg.toFixed(2) + "R" : "--"}</td><td>${e.n ? e.mfe.toFixed(2) + "R" : "--"}</td></tr>`;
+  const tRow = (name, x) => `<tr><td>${name}</td><td>${x.n}</td><td>${x.n ? pcS(x.wr) : "--"}</td><td class="${sgnN(x.avgR)}">${x.n ? rS(x.avgR) : "--"}</td><td>${x.n ? pfS(x.pf) : "--"}</td></tr>`;
+  const why = {}; L.trades.forEach(t => { (why[t.why] = why[t.why] || []).push(t.R); }); const WHY = {stop:"Stop hit", be:"Breakeven stop after Target 1", trail:"Trailing stop", target:"Target reached", time:"Time stop", rev:"Opposite signal", channel:"Channel exit", end:"Data ended"};
+  const wRows = Object.keys(WHY).filter(k => why[k]).map(k => { const v = why[k], a = v.reduce((x, y) => x + y, 0)/v.length; return `<tr><td>${WHY[k]}</td><td>${v.length}</td><td class="${sgnN(a)}">${rS(a)}</td></tr>`; }).join("");
+  const rows = L.trades.slice(-30).reverse().map(t => `<tr><td>${btDate(L.cs[t.j0].time, L.tf)}</td><td class="${t.d > 0 ? "buy" : "sell"}">${t.d > 0 ? "Long" : "Short"}</td><td>${esc(PRO_SET[t.setup])} ${t.q}</td><td>${fmt(t.pin, 0)}</td><td>${fmt(t.pout, 0)}</td><td class="${sgnN(t.R)}">${rS(t.R)}</td><td>${esc(WHY[t.why])}</td></tr>`).join("");
+  const ce = FACTORS.map(f => { const o = L.ce[f.id], nn = o.up.n + o.dn.n; return {f, nn, m:nn ? (o.up.sum + o.dn.sum)/nn : 0, h:nn ? (o.up.hit + o.dn.hit)/nn : 0}; }).filter(x => x.nn >= 10).sort((x, y) => y.m - x.m);
+  const verdict = s.n < 30 ? `Only ${s.n} Pro trades, too few to judge. Test more history or a lower timeframe.` : s.avgR > 0 && pos >= 3 ? `Pro is positive after costs and in ${pos} of 5 periods. That is a good sign, not proof. Check the quality table and run Tune Pro.` : s.avgR > 0 ? `Pro is positive overall but only in ${pos} of 5 periods, so it depends on one part of the history.` : `Pro is not profitable after costs on this sample with these settings. The quality table below shows where its signals are better or worse, and Tune Pro tries other settings.`;
+  out.innerHTML = `
+  <div class="card">
+    <b>Pro result</b>
+    <div class="sub">${esc(L.tf)}, ${fmt(L.n - L.st)} candles, ${btDate(L.t0, L.tf)} to ${btDate(L.t1, L.tf)}. Risking ${L.risk}% per trade, costs ${L.cost}% per side, profit reinvested.</div>
+    <div class="row" style="gap:14px;margin-top:4px"><span class="dbig ${sgn(s.ret)}">${btPct(s.ret)}</span><span class="sub">Buy &amp; hold BTC: <b class="${sgn(L.bh)}">${btPct(L.bh)}</b></span></div>
+    <canvas id="labEq"></canvas>
+    <div class="sub"><span style="color:var(--acc)">■</span> Pro &nbsp; <span style="color:#7d8b99">■</span> Buy &amp; hold</div>
+    <div class="grid">
+      <div><span>Trades</span><b>${s.n}</b></div><div><span>Win rate</span><b>${s.n ? pcS(s.wr) : "--"}</b></div><div><span>Avg trade</span><b class="${sgnN(s.avgR)}">${s.n ? rS(s.avgR) : "--"}</b></div>
+      <div><span>Profit factor</span><b>${s.n ? pfS(s.pf) : "--"}</b></div><div><span>Max drawdown</span><b>${s.n ? "-" + (s.dd*100).toFixed(1) + "%" : "--"}</b></div><div><span>Avg win / loss</span><b>${s.n ? s.avgW.toFixed(2) + " / " + s.avgL.toFixed(2) : "--"}</b></div>
+    </div>
+    <div class="verdict">${verdict}</div>
+    ${L.score ? `<div class="sub" style="margin-top:6px"><b>Strategy grade ${L.score.grade}: ${esc(L.score.word)}.</b> Expectancy ${rS(L.score.avgR)} per trade, 95% range ${L.score.lo == null ? "--" : rS(L.score.lo) + " to " + rS(L.score.hi)}. Win rate ${pcS(L.score.wr)}, 95% range ${pcS(L.score.wl)} to ${pcS(L.score.wh)}. Max drawdown ${L.score.dd.toFixed(1)}R, longest losing streak ${L.score.streak}. Costs take ${L.score.costShare == null ? "--" : pcS(L.score.costShare)} of the gross result. With double costs: ${rS(L.score.c2)}. Settings nearby (Target, trail, quality changed by about a quarter): ${L.score.plateau} of 6 stay positive. Positive quarters: ${L.score.wfPos} of 4. Settings tried in the Lab so far: ${PRO.trials}. Under 100 trades a result is anecdotal, because a range this wide includes zero.</div>` : ""}
+    <div class="sub" style="margin-top:6px">Data: ${esc(L.data.notes.join(" · ") || "price only")}. ${Object.keys(L.data.err).length ? `<span style="color:var(--acc)">Not loaded: ${esc(Object.keys(L.data.err).join(", "))}. This test ran without it. Tap Reload data to try again.</span>` : "All histories loaded."} The data stays frozen until you tap Reload data, so repeated runs give identical results.</div>
+  </div>
+  <div class="card">
+    <b>Classic against Pro, five equal periods</b>
+    <div class="sub">Average result per trade (R) and number of trades, oldest period first. A real edge shows in most periods, not in one.</div>
+    <div class="tscroll"><table class="t"><thead><tr><th></th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr></thead><tbody>${labSegHTML(L.segP, L.segC)}</tbody></table></div>
+    <div class="tscroll"><table class="t"><thead><tr><th></th><th>Trades</th><th>Win</th><th>Avg</th><th>PF</th></tr></thead><tbody>${tRow("Pro (" + pos + "/5 periods positive)", s)}${tRow("Classic (" + posC + "/5)", c)}</tbody></table></div>
+  </div>
+  <div class="card">
+    <b>Does a higher quality score win more?</b>
+    <div class="sub">The ideal test takes every setup the engine found (not only traded ones) at the signal close, with the Pro stop and a +1R target, 48 candles, no costs. Pure chance is about 50% reaching +1R first. If the hit rate does not rise with quality, the score is not helping.</div>
+    <div class="tscroll"><table class="t"><thead><tr><th>Quality</th><th>Found</th><th>+1R first</th><th>Avg</th><th>Best move</th></tr></thead><tbody>${L.byQ.map(x => eRow(x.a + "–" + Math.min(100, x.b - 1), x.e)).join("")}</tbody></table></div>
+    <div class="tscroll"><table class="t"><thead><tr><th>By setup (quality ${p.minQ}+)</th><th>Found</th><th>+1R first</th><th>Avg</th><th>Best move</th></tr></thead><tbody>${L.bySetup.map(x => eRow(PRO_SET[x.k], x.e)).join("")}${L.byKind.map(x => eRow("In a " + x.k + " market", x.e)).join("")}${L.byHtf.map(x => eRow(x.t, x.e)).join("")}</tbody></table></div>
+    <div class="tscroll"><table class="t"><thead><tr><th>Pro trades by quality</th><th>Trades</th><th>Win</th><th>Avg</th><th>PF</th></tr></thead><tbody>${L.byQ.map(x => tRow(x.a + "–" + Math.min(100, x.b - 1), x.t)).join("")}</tbody></table></div>
+    <div class="tscroll"><table class="t"><thead><tr><th>Pro trades by setup</th><th>Trades</th><th>Win</th><th>Avg</th><th>PF</th></tr></thead><tbody>${L.bySetup.map(x => tRow(PRO_SET[x.k], x.s)).join("")}</tbody></table></div>
+  </div>
+  <div class="card">
+    <b>Do the Classic checks predict anything?</b>
+    <div class="sub">For each check: how far price moved in the check's direction over the next 8 candles, in ATR units, and how often it moved that way. Chance is 0.00 and about 50%. Samples are spaced 8 candles apart.</div>
+    <div class="tscroll"><table class="t"><thead><tr><th>Check</th><th>Samples</th><th>Right way</th><th>Avg move</th></tr></thead><tbody>${ce.map(x => `<tr><td>${esc(x.f.name.replace(/ \(.*\)$/, ""))}</td><td>${x.nn}</td><td>${pcS(x.h)}</td><td class="${sgnN(x.m)}">${(x.m >= 0 ? "+" : "") + x.m.toFixed(2)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="sub" style="margin-top:8px">Classic signals taken at their signal close with no costs: ${L.sc.n} signals, Target 1 reached first in ${L.sc.n ? pcS(L.sc.w/L.sc.n) : "--"}, stop first in ${L.sc.n ? pcS(L.sc.l/L.sc.n) : "--"}, neither within 48 candles in ${L.sc.n ? pcS(L.sc.z/L.sc.n) : "--"}. The simulated trades (next open, costs) won ${pcS(L.ctrS.wr)}.</div>
+  </div>
+  <div class="card"><b>How Pro trades ended</b><div class="tscroll"><table class="t"><thead><tr><th></th><th>Trades</th><th>Avg</th></tr></thead><tbody>${wRows || '<tr><td colspan="3">No trades</td></tr>'}</tbody></table></div></div>
+  <div class="card"><b>Latest Pro trades</b><div class="tscroll"><table class="t"><thead><tr><th>Entry</th><th>Side</th><th>Setup, quality</th><th>In</th><th>Out</th><th>Result</th><th>Exit</th></tr></thead><tbody>${rows || '<tr><td colspan="7">No trades</td></tr>'}</tbody></table></div></div>
+  <div class="card"><b>Report</b><div class="sub">Tap Copy report and paste it to me, or screenshot the tables above. It holds the numbers I need to tune the engine on your data.</div><pre class="labpre" id="labPre">${esc(labReportText(T))}</pre></div>`;
+  drawBTEq({sAll:s, cs:L.cs, st:L.st, p:{tf:L.tf}}, $("labEq"));
+}
+async function labCopy(){
+  const L = PRO.lab; if (!L){ labSet("Run the Lab first, then copy the report."); return; }
+  const txt = labReportText(L) + (PRO.tune ? "\n" + PRO.tune.text : "");
+  try { await navigator.clipboard.writeText(txt); labSet("Report copied. Paste it into the chat."); }
+  catch(e){ const pre = $("labPre"); if (pre){ const r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); } labSet("Could not copy by itself. The report text is selected, copy it by hand."); }
+}
+/* ---------- Pro tune: choose on the older 70%, examine on the newer 30% ---------- */
+async function runLabTune(){
+  if (BT.busy) return; BT.busy = true; labBusy(true);
+  try {
+    const {C, cs, st, n, pre, p} = await labPrep(), pause = () => new Promise(r => setTimeout(r, 0)), bound = st + Math.floor((n - st)*0.7), risk = BT.risk, cost = BT.cost;
+    const avail = proSetupList(BT.tf), combos = []; for (let m = 1; m < (1 << avail.length); m++) combos.push(avail.filter((k, b) => m & (1 << b)));
+    const grid = []; [50, 55, 60, 65, 70, 75].forEach(q => combos.forEach(sets => [1, 1.5, 2].forEach(t1 => [false, true].forEach(tr => { const g = {minQ:q, t1R:t1, trail:tr}; avail.forEach(k => { g[k] = sets.includes(k); }); grid.push(g); }))));
+    PRO.trials += grid.length;
+    const res = [], run = g => { const q = Object.assign({}, p, g), tr = proSim(cs, proApply(pre, st, q), st, q, {cost}); return {g, q, tr, a:btStats(tr.filter(t => t.j0 < bound), risk), b:btStats(tr.filter(t => t.j0 >= bound), risk), all:btStats(tr, risk)}; };
+    for (let k = 0; k < grid.length; k++){ res.push(run(grid[k])); if (k % 12 === 0){ labSet(`Tuning Pro… ${Math.round(k/grid.length*100)}%`); await pause(); } }
+    const cur = run({}), ok = res.filter(r => r.a.n >= 10).sort((x, y) => y.a.avgR - x.a.avgR), top = ok.slice(0, 5);
+    const pos = r => labSegs(r.tr, st, n, risk).filter(x => x.n && x.avgR > 0).length;
+    top.forEach(r => { r.pos = pos(r); }); cur.pos = pos(cur);
+    const best = top[0], verdict = !best ? "No setting produced at least 10 trades on the older 70%, so there is nothing to compare. Try more history." : best.b.n < 10 ? "The best picks have too few trades in the newest 30% to judge." : best.b.avgR > 0 && best.b.wr >= best.a.wr - 0.1 ? `The best pick holds up on the newest 30%: ${best.b.n} trades, ${pcS(best.b.wr)} wins, ${rS(best.b.avgR)} per trade. That is a good sign, not proof.` : "The best pick does not hold up on the newest 30%. The result on the older 70% was probably luck, so do not use it.";
+    const lab = r => `${avail.filter(k => r.g[k]).join("+")} · quality ${r.g.minQ} · T1 ${r.g.t1R}R · ${r.g.trail ? "trail" : "T2"}`;
+    PRO.tune = {tf:BT.tf, top, cur, text:`PRO TUNE (${BT.tf}, chosen on the older 70%, examined on the newer 30%): ${verdict}\n` + top.map((r, k) => `${k+1}. ${lab(r)} | older ${r.a.n} trades avg ${rS(r.a.avgR)} win ${pcS(r.a.wr)} | newer ${r.b.n} trades avg ${rS(r.b.avgR)} win ${pcS(r.b.wr)} | positive periods ${r.pos}/5`).join("\n")};
+    const row = (name, r, use) => `<tr><td style="white-space:normal;text-align:left">${name}</td><td>${r.a.n}</td><td class="${sgnN(r.a.avgR)}">${r.a.n ? rS(r.a.avgR) : "--"}</td><td>${r.b.n}</td><td class="${sgnN(r.b.avgR)}">${r.b.n ? rS(r.b.avgR) : "--"}</td><td>${r.b.n ? pcS(r.b.wr) : "--"}</td><td>${r.pos}/5</td><td>${use}</td></tr>`;
+    $("labTuneOut").innerHTML = `<div class="card"><b>Pro tune</b><div class="sub">Tested ${grid.length} combinations of quality level, setups, Target 1 and trailing on the older 70%. The five best are shown with their result on the newest 30%, which they were not chosen on.</div><div class="verdict">${verdict}</div><div class="tscroll"><table class="t"><thead><tr><th></th><th>Old n</th><th>Old avg</th><th>New n</th><th>New avg</th><th>New win</th><th>Periods +</th><th></th></tr></thead><tbody>${row("Your current settings", cur, "")}${top.map((r, k) => row(lab(r), r, `<button class="chip" data-use="${k}">Use</button>`)).join("")}</tbody></table></div><div class="sub" style="margin-top:6px" id="labTuneSt"></div></div>`;
+    labSet("Tune finished.");
+  } catch(e){ labSet("Could not finish: " + (e && e.message ? e.message : "error")); }
+  finally { BT.busy = false; labBusy(false); }
+}
+function labUse(k){
+  const T = PRO.tune; if (!T || !T.top[k]) return; const g = T.top[k].g, c = cfgOf(T.tf), p = proCfg(T.tf);
+  Object.assign(p, g); c.eng = "pro"; saveCfg();
+  if (S.tf !== T.tf && window.UI && window.UI.setTF) window.UI.setTF(T.tf);
+  computeSignal(); syncBT(); { const el = $("labTuneSt"); if (el) el.textContent = `Saved for ${T.tf}: the Pro engine is switched on with these settings. The Signals tab uses them for live signals.`; }
+}
+function labReload(){ if (BT.busy) return; BT.cache = null; PRO.lab = null; $("labOut").innerHTML = ""; $("labTuneOut").innerHTML = ""; labSet("Data cleared. The next run downloads fresh history."); }
+function initLab(){
+  engBind($("engSw"), () => S.tf, () => { computeSignal(); syncBT(); });
+  proBind($("rulesProSig"), () => S.tf, () => { computeSignal(); syncBT(); });
+  engBind($("labEng"), () => BT.tf, () => { computeSignal(); syncBT(); });
+  proBind($("rulesProBt"), () => BT.tf, () => { computeSignal(); syncBT(); });
+  $("labRun").onclick = runLab; $("labTuneBtn").onclick = runLabTune; $("labCopy").onclick = labCopy; $("labReload").onclick = labReload;
+  $("labTuneOut").onclick = e => { const b = e.target.closest("button"); if (b && b.dataset.use != null) labUse(+b.dataset.use); };
+  window.addEventListener("resize", () => { if (PRO.lab && $("t-bt").classList.contains("on")) drawBTEq({sAll:PRO.lab.sPro, cs:PRO.lab.cs, st:PRO.lab.st, p:{tf:PRO.lab.tf}}, $("labEq")); });
+}
+function syncLab(){ $("labTf").textContent = BT.tf === "1w" ? "1W" : BT.tf; $("labEng").innerHTML = engHTML(BT.tf); $("rulesProBt").innerHTML = proRulesHTML(BT.tf); }
+
 function btSave(){ store.set("btc_bt", {tf:BT.tf, cnt:BT.cnt, tp:BT.tp, wait:BT.wait, cost:BT.cost, risk:BT.risk, goal:BT.goal, tuneChecks:BT.tuneChecks}); }
 function btEnter(){ syncBT(); if (BT.res) drawBTEq(); }
 function syncBT(){
@@ -2054,6 +2935,7 @@ function syncBT(){
   $("btGoal").innerHTML = [["profit", "Best average result"], ["win", "Highest win rate, still profitable"]].map(([v, t]) => `<button class="chip${BT.goal === v ? " on" : ""}" data-v="${v}">${t}</button>`).join("");
   $("btTuneChecks").checked = BT.tuneChecks; renderTune();
   $("btWait").checked = BT.wait; $("btCost").value = BT.cost; $("btRisk").value = BT.risk;
+  syncLab();
 }
 function initBT(){
   const pick = (id, key, num) => { $(id).onclick = e => { const b = e.target.closest("button"); if (!b || b.dataset.v == null) return; if (BT.busy && (key === "tf" || key === "cnt")) return; BT[key] = num ? +b.dataset.v : b.dataset.v; btSave(); syncBT(); }; };
@@ -2068,7 +2950,7 @@ function initBT(){
   $("btWait").onchange = e => { BT.wait = e.target.checked; btSave(); };
   $("btCost").onchange = e => { const v = parseFloat(e.target.value); BT.cost = Number.isFinite(v) && v >= 0 ? Math.min(v, 5) : 0.075; e.target.value = BT.cost; btSave(); };
   $("btRisk").onchange = e => { const v = parseFloat(e.target.value); BT.risk = Number.isFinite(v) && v > 0 ? Math.min(v, 100) : 1; e.target.value = BT.risk; btSave(); };
-  $("btRun").onclick = runBT;
+  $("btRun").onclick = runBT; $("alBtRun").onclick = alBtRun; initLab();
   window.addEventListener("resize", () => { if (BT.res && $("t-bt").classList.contains("on")) drawBTEq(); });
   syncBT();
 }
@@ -2234,7 +3116,7 @@ function renderDash(){
     $("gmark").style.left = (50 + sc/2) + "%";
   }
   $("moodList").innerHTML = m.comps.map(o => `<li><span>${esc(o.name)}<small>${esc(o.txt)}</small></span><b class="${o.v > .15 ? "buy" : o.v < -.15 ? "sell" : "neu"}">${o.v > .15 ? "▲" : o.v < -.15 ? "▼" : "●"}</b></li>`).join("");
-  if (S.sig) T("dSig", S.sig.dir, S.sig.tf + " · score " + (S.sig.sc > 0 ? "+" : "") + S.sig.sc, S.sig.dir === "BUY" ? UP : S.sig.dir === "SELL" ? DN : ""); else T("dSig", "--", "Tap to open signals");
+  if (S.sig) T("dSig", S.sig.dir, S.sig.tf + (S.sig.pro ? " · " + (S.sig.lab || "Pro") : " · score " + (S.sig.sc > 0 ? "+" : "") + S.sig.sc), S.sig.dir === "BUY" ? UP : S.sig.dir === "SELL" ? DN : ""); else T("dSig", "--", "Tap to open signals");
   if (S.fg != null) T("dFg", S.fg, (S.fgClass ? S.fgClass + " · " : "") + "alternative.me index", S.fg <= 40 ? DN : S.fg >= 60 ? UP : ""); else T("dFg", "--", "");
   if (S.glob){
     const c = S.glob.usdtChg;
