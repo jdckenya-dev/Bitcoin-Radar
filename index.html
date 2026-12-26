@@ -183,6 +183,8 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
   </section>
 
   <section class="tab" id="t-sig">
+    <div class="card"><b>Notifications</b><div class="sub">Get a phone notification when the suggested BTC share changes (the daily close at 03:00 Nairobi). Same switch as in the Trade tab.</div><div class="thr" style="flex-wrap:wrap"><button class="chip notifBtn">Notifications: Off</button><button class="chip notifTest">Test</button></div><div class="sub notifSt" style="margin-top:6px"></div></div>
+
     <div id="tfs2" hidden></div>
     <div class="card">
       <div class="sub" id="sig-tf">Signal</div>
@@ -243,6 +245,8 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
   </section>
 
   <section class="tab" id="t-trd">
+    <div class="card"><b>Notifications</b><div class="sub">Get a phone notification when a validated 4h strategy gives a BUY or SELL. The 1h and 15m signals are experimental and never notify. Same switch as in the Allocate tab.</div><div class="thr" style="flex-wrap:wrap"><button class="chip notifBtn">Notifications: Off</button><button class="chip notifTest">Test</button></div><div class="sub notifSt" style="margin-top:6px"></div></div>
+
     <div class="chips" id="trdTfs"><button class="chip" data-tf="15m">15m</button><button class="chip" data-tf="1h">1h</button><button class="chip on" data-tf="4h">4h</button></div>
     <div class="card">
       <div class="sub" id="trd-tf">4h trading signals</div>
@@ -1603,17 +1607,19 @@ function checkAlert(before){
   notifySignal(s);
 }
 function alertUI(){
+  document.querySelectorAll(".notifBtn").forEach(b => { b.textContent = "Notifications: " + (A.on ? "On" : "Off"); b.classList.toggle("on", A.on); });
   $("alertBtn").textContent = "Alerts: " + (A.on ? "On" : "Off"); $("alertBtn").classList.toggle("on", A.on);
   $("wakeBtn").textContent = "Keep screen on: " + (A.wake ? "On" : "Off"); $("wakeBtn").classList.toggle("on", A.wake);
 }
 async function toggleAlerts(){
-  const st = $("alertStatus");
-  if (A.on){ A.on = false; store.set("btc_alert", false); alertUI(); st.textContent = "Alerts are off."; return; }
-  if (!("Notification" in window)){ st.textContent = "This browser cannot show notifications."; return; }
+  const st = $("alertStatus"), setSt = t => { st.textContent = t; document.querySelectorAll(".notifSt").forEach(e => { e.textContent = t; }); };
+  if (A.on){ A.on = false; store.set("btc_alert", false); alertUI(); setSt("Notifications are off."); return; }
+  if (!("Notification" in window)){ setSt("This browser cannot show notifications."); return; }
   let perm = Notification.permission;
   if (perm === "default"){ try { perm = await Notification.requestPermission(); } catch(e){} }
-  if (perm !== "granted"){ st.textContent = "Notifications are blocked. Allow them for this app in your phone or browser settings, then try again."; return; }
+  if (perm !== "granted"){ setSt("Notifications are blocked. Allow them for this app in your phone or browser settings, then try again."); return; }
   A.on = true; store.set("btc_alert", true); alertUI();
+  document.querySelectorAll(".notifSt").forEach(e => { e.textContent = "Notifications are on. You get one when the Allocate exposure changes and when a validated 4h Trade signal appears (BUY or SELL)."; });
   st.textContent = "Alerts are on for the " + S.tf + " timeframe. You get a notification when a candle closes and the signal changes to BUY or SELL, plus an exit hint when a BUY or SELL falls back to WAIT.";
 }
 async function applyWake(){
@@ -3836,6 +3842,7 @@ function buildUI(){
   $("thrP").onclick = () => { S.thr = Math.min(16, S.thr+1); saveCfg(); computeSignal(); };
   $("thrV").textContent = S.thr;
   $("evtMore").onclick = () => { S.evtAll = !S.evtAll; renderEvents(); };
+  document.querySelectorAll(".notifBtn").forEach(b => { b.onclick = toggleAlerts; }); document.querySelectorAll(".notifTest").forEach(b => { b.onclick = () => { toast("Test alert\nThis is how a notification looks."); showNote("Test alert", "Notifications are working.", "test", true); document.querySelectorAll(".notifSt").forEach(e => { e.textContent = A.on ? "Test sent." : "That was a test banner. Turn notifications on to also get phone notifications."; }); }; });
   $("alertBtn").onclick = toggleAlerts;
   $("alertTest").onclick = () => {
     toast("Test alert\nThis is how a signal alert looks."); showNote("Test alert", "Alerts are working.", "test", true);
