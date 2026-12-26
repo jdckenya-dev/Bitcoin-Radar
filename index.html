@@ -245,7 +245,7 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
   </section>
 
   <section class="tab" id="t-trd">
-    <div class="card"><b>Notifications</b><div class="sub">Get a phone notification when one of the four validated 4h strategies gives a BUY or SELL or exits. The 1h and 15m signals are not validated and never notify. It checks 4h in the background while the app is open. Same switch as in the Allocate tab.</div><div class="thr" style="flex-wrap:wrap"><button class="chip notifBtn">Notifications: Off</button><button class="chip notifTest">Test</button></div><div class="sub notifSt" style="margin-top:6px"></div></div>
+    <div class="card"><b>Notifications</b><div class="sub">Get a phone notification when one of the six validated 4h strategies gives a BUY or SELL or exits. The 1h and 15m signals are not validated and never notify. It checks 4h in the background while the app is open. Same switch as in the Allocate tab.</div><div class="thr" style="flex-wrap:wrap"><button class="chip notifBtn">Notifications: Off</button><button class="chip notifTest">Test</button></div><div class="sub notifSt" style="margin-top:6px"></div></div>
 
     <div class="chips" id="trdTfs"><button class="chip" data-tf="15m">15m</button><button class="chip" data-tf="1h">1h</button><button class="chip on" data-tf="4h">4h</button></div>
     <div class="card">
@@ -2448,6 +2448,92 @@ module.exports = {hourOf, dayOf, build4h, bias4, bias1, atr1h, dratio};
 MODS["_m15util"]=module.exports;})();
 (function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
 'use strict';
+// Shared helpers for the p_ trend-ensemble modules. All causal: value at i uses candles 0..i only.
+const L = require('../lib.js');
+const SPB = {'15m':96, '1h':24, '4h':6, '1d':1};                       // bars per day
+const cache = new WeakMap();
+function get(cs, key, fn){ let m = cache.get(cs); if (!m){ m = new Map(); cache.set(cs, m); } if (!m.has(key)) m.set(key, fn()); return m.get(key); }
+const sma = (cs, n) => get(cs, 's' + n, () => L.sma(L.col(cs, 'c'), n));
+const don = (cs, n) => get(cs, 'd' + n, () => L.donchian(cs, n));
+const atr14 = cs => get(cs, 'atr', () => L.atr(cs, 14));
+// volatility-scaled hysteresis band for lookback N: 0.25 sigma of an N-bar move (sigma ~ ATR14*sqrt(N)), as a fraction of price
+const bandF = (cs, i, N) => { const a = atr14(cs)[i]; return a ? 0.25*a*Math.sqrt(N)/cs[i].c : 0.01; };
+// 3-state-free (+1/-1) hysteresis states. kind: 'ma' close vs SMA(N); 'ret' close vs close N bars ago; 'don' N-bar breakout, exit on N/2 opposite extreme
+function state(cs, kind, N){
+  return get(cs, 'st' + kind + N, () => {
+    const n = cs.length, out = new Array(n).fill(0), c = cs.map(x => x.c); let st = 0;
+    const m = kind === 'ma' ? sma(cs, N) : null, d1 = kind === 'don' ? don(cs, N) : null, d2 = kind === 'don' ? don(cs, Math.max(2, N >> 1)) : null;
+    for (let i = N; i < n; i++){
+      const b = bandF(cs, i, N);
+      if (kind === 'ma'){ if (m[i] == null) continue; if (c[i] > m[i]*(1 + b)) st = 1; else if (c[i] < m[i]*(1 - b)) st = -1; }
+      else if (kind === 'ret'){ const r = c[i]/c[i-N] - 1; if (r > b) st = 1; else if (r < -b) st = -1; }
+      else { if (d1.hi[i] == null) continue; if (c[i] > d1.hi[i]) st = 1; else if (c[i] < d1.lo[i]) st = -1; else if (st === 1 && c[i] < d2.lo[i]) st = 0; else if (st === -1 && c[i] > d2.hi[i]) st = 0; }
+      out[i] = st;
+    }
+    return out;
+  });
+}
+// ensemble: sum of states over lookbacks base*{1,2,4} (days). Returns array of sums (odd, -3..3) and the max lookback in bars
+function ensemble(cs, tf, kind, baseDays, mult){
+  const s = SPB[tf], Ns = (mult || [1, 2, 4]).map(m => Math.max(4, Math.round(m*baseDays*s))), sts = Ns.map(N => state(cs, kind, N)), n = cs.length, out = new Array(n).fill(0);
+  for (let i = 0; i < n; i++){ let t = 0; for (const x of sts) t += x[i]; out[i] = t; }
+  return {sum:out, Ns, start:Math.max(...Ns) + 2};
+}
+// Kaufman efficiency ratio over N bars
+const er = (cs, N) => get(cs, 'er' + N, () => cs.map((x, i) => { if (i < N) return null; let p = 0; for (let j = i-N+1; j <= i; j++) p += Math.abs(cs[j].c - cs[j-1].c); return p ? Math.abs(x.c - cs[i-N].c)/p : 0; }));
+// vol unit: ATR14 scaled to an N-bar horizon (sqrt-of-time); stops are k units
+const unit = (cs, i, N) => { const a = atr14(cs)[i]; return a ? a*Math.sqrt(N) : null; };
+module.exports = {L, SPB, get, sma, don, atr14, state, ensemble, er, unit};
+
+MODS["_p_common"]=module.exports;})();
+(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
+'use strict';
+// Builds a trend-ensemble strategy module. opts: kind, id, desc, extra(cs,I,P,ctx)->(i,dir)=>bool entry filter, exitExtra, mgmt
+const C = require('./_p_common.js');
+module.exports = function make(o){
+  const stateOf = (cs, I, P, ctx) => C.ensemble(cs, ctx.tf, o.kind, P.base);
+  const want = (sum, P) => sum >= 1 ? 1 : (P.ls && sum <= -1 ? -1 : 0);   // desired direction from the vote
+  return {
+    id:o.id, tfs:o.tfs || ['4h', '1h', '15m'], desc:o.desc, grid:o.grid,
+    signals(cs, I, P, ctx){
+      const E = stateOf(cs, I, P, ctx), n = cs.length, out = new Array(n).fill(null), a14 = C.atr14(cs), Nm = E.Ns[1], flt = o.filter ? o.filter(cs, I, P, ctx, E) : null;
+      for (let i = Math.max(260, E.start); i < n - 1; i++){
+        const dir = want(E.sum[i], P); if (!dir || !a14[i]) continue;
+        if (flt && !flt(i, dir)) continue;
+        const u = a14[i]*Math.sqrt(Nm), c = cs[i].c, sig = {dir, entry:'mkt', sl:c - dir*P.k*u, tp1:null, tp2:null, atr:u, rmin:0.2, rmax:8, trailK:P.k, trailNow:true, setup:o.id};
+        if (o.mgmt) o.mgmt(sig, c, dir, u, P);
+        out[i] = sig;
+      }
+      return out;
+    },
+    exitFn(cs, I, P, ctx){
+      const E = stateOf(cs, I, P, ctx), ex = o.exitExtra ? o.exitExtra(cs, I, P, ctx, E) : null;
+      return (i, pos) => want(E.sum[i], P) !== pos.d || (ex ? ex(i, pos) : false);
+    }
+  };
+};
+
+MODS["_p_make"]=module.exports;})();
+(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
+'use strict';
+// helpers for r_ modules. All values at index i use candles <= i only.
+// Sigma-normalised n-bar log move: ln(c[i]/c[i-w]) / (sd1 * sqrt(w)), sd1 = std of 1-bar log returns over the previous `win` bars (excluding bar i's window start..i? uses bars < i-w+1 ... see below).
+function sigmaMove(cs, w, win = 500){
+  const n = cs.length, r = new Array(n).fill(0); for (let i = 1; i < n; i++) r[i] = Math.log(cs[i].c/cs[i-1].c);
+  const s1 = new Array(n+1).fill(0), s2 = new Array(n+1).fill(0); for (let i = 0; i < n; i++){ s1[i+1] = s1[i] + r[i]; s2[i+1] = s2[i] + r[i]*r[i]; }
+  const out = new Array(n).fill(null);
+  for (let i = w + 100; i < n; i++){
+    const hi = i - w + 1, lo = Math.max(1, hi - win), m = hi - lo; if (m < 100) continue; // sd from bars strictly before the move window
+    const mean = (s1[hi] - s1[lo])/m, v = (s2[hi] - s2[lo])/m - mean*mean; if (v <= 0) continue;
+    out[i] = Math.log(cs[i].c/cs[i-w].c)/(Math.sqrt(v)*Math.sqrt(w));
+  }
+  return out;
+}
+module.exports = {sigmaMove};
+
+MODS["_rutil"]=module.exports;})();
+(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
+'use strict';
 // Buy the dip / sell the rip inside an established trend: regime = close vs 200d MA and 50d EMA vs 200d MA; trigger = RSI washout then reclaim of EMA20.
 const L = require('../lib.js');
 const spb = tf => ({'1d':1, '4h':6, '1h':24}[tf] || 1);
@@ -2571,37 +2657,32 @@ module.exports = {
 MODS["bo_atr_expansion"]=module.exports;})();
 (function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
 'use strict';
-/* pb_failed_break: trap/sweep pullback. In an HTF uptrend, price pokes below the last confirmed swing low (stops resting there) and CLOSES back above it within w candles -> long at close;
-   mirrored for shorts. Stop beyond the sweep extreme (>= 1.3 ATR). Target prior swing extreme (half), trail. Folklore-adjacent (liquidity sweep) but cheap to test. */
-const L = require('../lib.js');
-function htfDir(ctx, i){ if (!ctx.htf) return 0; const h = ctx.htf.idx[i], H = ctx.htf.I; if (h < 0 || H.ema200[h] == null) return 0; const c = H.c[h]; return H.ema50[h] > H.ema200[h] && c > H.ema200[h] ? 1 : H.ema50[h] < H.ema200[h] && c < H.ema200[h] ? -1 : 0; }
+// Donchian position-state ensemble: long after close breaks N-bar high, flat after close under the N/2-bar low (mirror for shorts); N = base*{1,2,4} days; net vote >= 1.
+module.exports = require('./_p_make.js')({id:'p_donch', kind:'don', desc:'Donchian N-bar breakout state with N/2 exit, 3 lookbacks, net vote; trail',
+  grid:{base:[1, 3, 10, 30], ls:[0, 1], k:[1, 2]}});
+
+MODS["p_donch"]=module.exports;})();
+(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
+'use strict';
+// Multi-day surge continuation (1h and 4h): a >= thr-sigma UP move over 2-3 days -> long at close, hold 1-2 days, wide stop. Long only.
+// Reason: strong multi-day up-moves in BTC persist (trend / FOMO / short squeezes feed on themselves); shorting pumps loses on dev.
+const {sigmaMove} = require('./_rutil.js');
 module.exports = {
-  id: 'pb_failed_break', tfs: ['1h', '4h', '15m'],
-  desc: 'sweep of last confirmed swing low/high that closes back inside within w candles, in HTF trend direction; stop beyond sweep extreme, half at prior swing, trail',
-  grid: {k: [3, 5], w: [1, 3], trail: [3]},
+  id: 'r_surge_mom', tfs: ['1h', '4h'],
+  desc: 'long after >= thr sigma rise over w hours, hold H hours, stop 4 ATR(1h)/2.5 ATR(4h)',
+  grid: {hrs: [48, 72], thr: [1.5, 2, 2.5], holdH: [48, 96]},
   signals(cs, I, P, ctx){
-    const n = cs.length, out = new Array(n).fill(null), k = P.k; let sh = null, sl_ = null, last = -99;
-    for (let i = 0; i < n - 1; i++){
-      const j = i - k;
-      if (j >= k){ let ph = true, pl = true; for (let m = 1; m <= k; m++){ if (!(cs[j].h > cs[j-m].h && cs[j].h >= cs[j+m].h)) ph = false; if (!(cs[j].l < cs[j-m].l && cs[j].l <= cs[j+m].l)) pl = false; } if (ph) sh = cs[j].h; if (pl) sl_ = cs[j].l; }
-      const a = I.atr[i]; if (i < 260 || a == null || i - last < 6) continue; const d = htfDir(ctx, i); if (!d) continue; const x = cs[i];
-      const lvl = d > 0 ? sl_ : sh, opp = d > 0 ? sh : sl_; if (lvl == null || opp == null) continue;
-      let ext = d > 0 ? Infinity : -Infinity, swept = false;
-      for (let m = 0; m < P.w; m++){ const y = cs[i-m]; if (d > 0){ if (y.l < lvl) swept = true; ext = Math.min(ext, y.l); } else { if (y.h > lvl) swept = true; ext = Math.max(ext, y.h); } }
-      const back = d > 0 ? x.c > lvl && x.c > x.o : x.c < lvl && x.c < x.o;
-      if (!swept || !back) continue;
-      // the sweep must be new: the candle before the window was still on the right side (no repeat signals)
-      const pre = cs[i - P.w]; if (d > 0 ? pre.l < lvl : pre.h > lvl) continue;
-      const e = x.c, sl = d > 0 ? Math.min(ext - 0.2*a, e - 1.3*a) : Math.max(ext + 0.2*a, e + 1.3*a), R = Math.abs(e - sl); if (R > 4*a) continue;
-      let tp1 = opp; if ((tp1 - e)*d < 1.0*R) tp1 = e + d*1.5*R;
-      out[i] = {dir: d, entry: 'mkt', sl, tp1, tp2: null, part: 0.5, trailK: P.trail, trailNow: false, atr: a, maxBars: 80, rmin: 0, rmax: 4, setup: 'sweep'};
-      last = i;
+    const th = ctx.sec/3600, out = new Array(cs.length).fill(null), mv = sigmaMove(cs, P.hrs/th), K = th === 1 ? 4 : 2.5; let last = -99;
+    for (let i = 260; i < cs.length - 1; i++){
+      const a = I.atr[i]; if (mv[i] == null || !a || mv[i] < P.thr || i - last < P.holdH/th) continue;
+      const e = cs[i].c, sl = e - K*a; if ((e - sl)/e < 0.015) continue;
+      out[i] = {dir:1, entry:'mkt', sl, tp1:null, tp2:null, part:1, trailK:null, atr:a, maxBars:P.holdH/th, setup:'surge'}; last = i;
     }
     return out;
   }
 };
 
-MODS["pb_failed_break"]=module.exports;})();
+MODS["r_surge_mom"]=module.exports;})();
 (function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
 'use strict';
 /* h1_impulse_pb: 4h-trend impulse leg that broke structure; resting LIMIT at the 50% / 61.8% retracement of the leg, stop beyond the leg origin, half off at 1.5R, trail the rest. */
@@ -2711,7 +2792,7 @@ module.exports = {
 };
 
 MODS["m15_pullval"]=module.exports;})();
-var M={};["tf_pullback","tf_ma_regime","tf_donchian_ens","bo_atr_expansion","pb_failed_break","h1_impulse_pb","h1_confluence","m15_pullval"].forEach(function(k){M[k]=MODS[k]});
+var M={};["tf_pullback","tf_ma_regime","tf_donchian_ens","bo_atr_expansion","p_donch","r_surge_mom","h1_impulse_pb","h1_confluence","m15_pullval"].forEach(function(k){M[k]=MODS[k]});
 return {L:LIB,M:M};
 })();
 
@@ -2721,7 +2802,9 @@ const TR_CFG = {
     {id:"tf_pullback", P:{rt:35, m:3, sh:0}, name:"Trend pullback", how:"Stop trails 3 ATR under the highest close. Time stop after 10 days.", st:{n:76, win:37, avgR:0.15, pf:1.3}},
     {id:"tf_ma_regime", P:{fast:50, slow:100, m:3, sh:0}, name:"Moving-average regime", how:"Leave when the fast average crosses back under the slow one, or the trailing stop is hit.", st:{n:45, win:36, avgR:0.35, pf:1.7}},
     {id:"tf_donchian_ens", P:{m:3, vote:1, reg:1}, name:"Channel breakout", how:"Leave on a close under the 10-day low, or when the trailing stop is hit.", st:{n:71, win:37, avgR:0.25, pf:1.6}},
-    {id:"bo_atr_expansion", P:{m:1.5, trail:2.5}, name:"Volatility expansion", how:"Trailing stop 2.5 ATR under the highest close.", st:{n:152, win:38, avgR:0.29, pf:1.5}}]},
+    {id:"bo_atr_expansion", P:{m:1.5, trail:2.5}, name:"Volatility expansion", how:"Trailing stop 2.5 ATR under the highest close.", st:{n:152, win:38, avgR:0.29, pf:1.5}},
+    {id:"p_donch", P:{base:3, ls:0, k:1}, name:"Breakout state, long only", how:"Buys when price breaks the 3 to 12 day highs and leaves when the breakouts reverse or the trailing stop is hit.", st:{n:154, win:41, avgR:0.20, pf:1.9}},
+    {id:"r_surge_mom", P:{hrs:48, thr:2, holdH:96}, name:"Surge momentum", how:"Buys after a rise of 2 sigma over 48 hours and holds for 4 days, with a 2.5 ATR stop.", st:{n:73, win:49, avgR:0.35, pf:1.9}}]},
   "1h":{ok:false, want:3000, htf:"4h", htfWant:700, btWant:15000, start:400, strats:[
     {id:"h1_impulse_pb", P:{ret:0.5, k:5}, name:"Impulse pullback (limit order)", how:"Resting limit order at the 50% retracement of the last impulse. Half off at 1.5R, then trail.", st:{n:41, win:42, avgR:-0.06, pf:0.9}},
     {id:"h1_confluence", P:{S:4, zone:"ema50"}, name:"Confluence rejection (limit order)", how:"Limit order at the 1h average after 4 of 5 conditions agree with the 4h trend.", st:{n:74, win:41, avgR:-0.14, pf:0.78}}]},
@@ -2790,7 +2873,7 @@ function trRender(){
   } else if (V.ex.length) $("trd-score").textContent = "A strategy just closed its trade. Exit now if you were following it.";
   else $("trd-score").textContent = "None of the strategies has a setup right now. Waiting is the correct position.";
   const rep = E.rep, rows = E.rows.map(r => { const d = r.def, s = d.st, c = r.state === "enter" || r.state === "pending" ? (r.pos.d > 0 ? "buy" : "sell") : r.state === "exit" ? "sell" : "neu"; return `<li><span>${esc(d.name)}<small>Walk-forward on unseen data: ${s.n} trades, ${s.win}% won, average ${s.avgR > 0 ? "+" : ""}${s.avgR}R, profit factor ${s.pf}. ${esc(d.how)}${r.state === "hold" ? " Stop now " + fmt(r.pos.sl, 0) + "." : ""}${r.err ? " Error: " + esc(r.err) : ""}</small></span><b class="${c}">${r.state === "enter" ? (r.pos.d > 0 ? "BUY" : "SELL") : r.state === "pending" ? (r.pos.d > 0 ? "limit buy" : "limit sell") : r.state === "hold" ? (r.pos.d > 0 ? "long" : "short") : trState(r)}</b></li>`; }).join("");
-  const proof = C.ok ? `<div class="lbl" style="margin-top:12px">Tested on unseen data (Aug 2020 to Dec 2026, costs included)</div><ul class="r"><li><span>Each strategy on its own<small>Holding BTC: +106%, worst drop 67%</small></span><b class="buy">+11% to +50%, drops 5% to 15%</b></li><li><span>Trades per strategy<small>Average per trade</small></span><b>45 to 152, +0.15R to +0.35R</b></li></ul><div class="sub" style="margin-top:8px">Honest limits: these four held up over 6.4 years and also at double costs, but they earn less than simply holding BTC in a rising market. Their value is the much smaller drops. Expect about 6 of 10 trades to lose and long quiet spells.</div>` : `<div class="sub" style="margin-top:10px">Honest limits: on ${tf}, every idea the team tried (about 40) lost money or broke even once costs were included. Limit orders also tend to fill when price moves against you. Use this only to watch and learn.</div>`;
+  const proof = C.ok ? `<div class="lbl" style="margin-top:12px">Tested on unseen data, costs included</div><ul class="r"><li><span>All six together, Feb 2022 to Dec 2026<small>Holding BTC: +28%, worst drop 67%</small></span><b class="buy">+307%, drop 19%</b></li><li><span>Last 8 months only, never used to choose anything<small>Holding BTC: -36%</small></span><b class="buy">+37%, drop 10%</b></li><li><span>Trades, average per trade<small>Each strategy alone: 45 to 154 trades</small></span><b>586, +0.26R</b></li></ul><div class="sub" style="margin-top:8px">Honest limits: these use 1% risk per trade and add trades one after another, so overlapping trades make the combined figure look better than a single account could do. The edge shrinks to about half at double costs and comes from a few big winners, so expect about 6 of 10 trades to lose and long quiet spells.</div>` : `<div class="sub" style="margin-top:10px">Honest limits: on ${tf}, every idea the team tried (about 40) lost money or broke even once costs were included. Limit orders also tend to fill when price moves against you. Use this only to watch and learn.</div>`;
   $("trdList").innerHTML = `<b>The ${tf} strategies</b><ul class="r" style="margin-top:6px">${rows}</ul>${proof}<div class="sub" style="margin-top:8px"><b>Replay on the ${rep.yrs.toFixed(1)} years loaded in the app:</b> ${rep.trades} trades, ${(rep.ret*100).toFixed(0)}% with a worst drop of ${(rep.dd*100).toFixed(0)}%. Holding BTC: ${(rep.hodl*100).toFixed(0)}% with ${(rep.hdd*100).toFixed(0)}%. Settings were picked on similar data, so this is optimistic.</div>`;
 }
 async function trEnsure(tf){
