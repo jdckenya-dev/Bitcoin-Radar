@@ -204,7 +204,9 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
     </div>
     <div hidden><span id="engTf"></span><div id="engSw"></div></div>
     <div class="card" id="edgeCard"><b>Edge engine</b><div class="sub">Loading…</div></div>
-    <div class="card" id="alBtCard"><b>Backtest</b><div class="sub">Runs the allocation model on all the daily history Binance gives (about 8 years, up to the last daily close) and shows every buy and sell on a chart, with a full report.</div><div class="row" style="margin-top:10px;gap:10px;align-items:center;flex-wrap:wrap"><label class="sub">Start amount (USD) <input type="number" id="alAmt" value="10000" min="1" step="100" inputmode="decimal" style="width:110px;margin-left:6px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></label></div><div class="row" style="margin-top:10px;gap:12px"><button class="runbtn" id="alBtRun">Run backtest</button><span class="sub" id="alBtSt"></span></div><div id="alBtCtl"></div><div id="alBtOut"></div></div>
+    <div class="card" id="alBtCard"><b>Backtest</b><div class="sub">Runs the allocation model on all the daily history Binance gives (about 8 years, up to the last daily close) and shows every buy and sell on a chart, with a full report.</div><div class="row" style="margin-top:10px;gap:10px;align-items:center;flex-wrap:wrap"><label class="sub">Start amount (USD) <input type="number" id="alAmt" value="10000" min="1" step="100" inputmode="decimal" style="width:110px;margin-left:6px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></label>
+      <label class="sub">Leverage <select id="alLev" style="padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select>x</label>
+      <label class="sub">Capital used <input type="number" id="alCap" value="100" min="1" max="100" step="5" inputmode="decimal" style="width:64px" padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"> %</label></label></div><div class="row" style="margin-top:10px;gap:12px"><button class="runbtn" id="alBtRun">Run backtest</button><span class="sub" id="alBtSt"></span></div><div id="alBtCtl"></div><div id="alBtOut"></div></div>
     <div class="card" id="proBox" hidden>
       <b>Pro engine</b>
       <div class="sub" id="proReg" style="margin-top:4px"></div>
@@ -262,7 +264,14 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
       <div class="sub" id="trd-plan" style="margin-top:8px"></div>
     </div>
     <div class="card" id="trdList"><b>Strategies</b><div class="sub">Loading…</div></div>
-    <div class="card" id="trdBtCard"><b>Backtest</b><div class="sub">Runs the strategies of the selected timeframe on all the history Binance gives for it and shows every trade on a chart, with a full report.</div><div class="row" style="margin-top:10px;gap:10px;align-items:center;flex-wrap:wrap"><label class="sub">Start amount (USD) <input type="number" id="trdAmt" value="10000" min="1" step="100" inputmode="decimal" style="width:110px;margin-left:6px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></label></div><div class="row" style="margin-top:10px;gap:12px"><button class="runbtn" id="trdBtRun">Run backtest</button><span class="sub" id="trdBtSt"></span></div><div id="trdBtCtl"></div><div id="trdBtOut"></div></div>
+    <div class="card" id="trdBtCard"><b>Backtest</b><div class="sub">Runs the strategies of the selected timeframe on the history Binance gives for it. It judges every trade on its own (win rate, profit per trade) and checks liquidations at the leverage you pick. It does not compare with holding BTC.</div>
+      <div class="row" style="margin-top:10px;gap:10px;align-items:center;flex-wrap:wrap"><label class="sub">Start amount (USD) <input type="number" id="trdAmt" value="10000" min="1" step="100" inputmode="decimal" style="width:100px;margin-left:6px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></label>
+      <label class="sub">Leverage <select id="trdLev" style="padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"><option>1</option><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select>x</label>
+      <label class="sub">Risk per trade <input type="number" id="trdRisk" value="1" min="0.1" max="20" step="0.1" inputmode="decimal" style="width:64px" padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"> %</label>
+      <label class="sub">Max capital per trade <input type="number" id="trdCap" value="100" min="1" max="100" step="5" inputmode="decimal" style="width:64px" padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"> %</label></div>
+      <div class="row" style="margin-top:8px;gap:10px;align-items:center;flex-wrap:wrap"><label class="sub">Exits <select id="trdExit" style="padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"><option value="own">Strategy's own stop and exit</option><option value="part0.5">Own, and take half profit at 0.5R</option><option value="part1">Own, and take half profit at 1R</option><option value="part1.5">Own, and take half profit at 1.5R</option><option value="fixed">Fixed stop and target</option></select></label>
+      <span id="trdFx" hidden><label class="sub">Stop <select id="trdFxK" style="padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"><option>1</option><option>1.5</option><option selected>2</option><option>3</option></select> ATR</label> <label class="sub">Target <select id="trdFxM" style="padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"><option>1</option><option>1.5</option><option>2</option><option selected>3</option></select>x the stop</label></span></div>
+      <div class="row" style="margin-top:10px;gap:12px"><button class="runbtn" id="trdBtRun">Run backtest</button><span class="sub" id="trdBtSt"></span></div><div id="trdBtCtl"></div><div id="trdBtOut"></div></div>
       <div class="card">
       <b>Export data for Claude</b>
       <div class="sub">Downloads years of real BTC candles (1d, 4h, 1h, 15m, 5m; up to 5 years of 1h and 2 years of 15m), taker volume, the full funding-rate history and Fear &amp; Greed from Binance on this phone and saves one compressed file. Attach that file in the chat so the research team can test every idea on real history. It holds only public market data. It takes about a minute.</div>
@@ -2165,6 +2174,8 @@ async function alEnsure(){
 function edgeSignalCore(){ alRender(); alEnsure(); }
 
 /* ================= ALLOCATION BACKTEST: report and charts on the latest daily history ================= */
+function alBtX(){ const o = {lev:Math.max(1, Math.min(10, +$("alLev").value || 1)), cap:Math.max(0.01, Math.min(1, (+$("alCap").value || 100)/100))}; try { localStorage.setItem("btc_albt", JSON.stringify({alLev:$("alLev").value, alCap:$("alCap").value})); } catch(e){} return o; }
+function alBtApply(){ if (!AL.btCs) return; const R = alBtCalc(AL.btCs, alBtX()); AL.bt = R; alBtRender(R, $("alBtOut"), AL.win, btAmt("alAmt")); }
 async function alBtRun(){
   const btn = $("alBtRun"), st = $("alBtSt"), out = $("alBtOut"); if (btn.disabled) return; btn.disabled = true; out.innerHTML = ""; $("alBtCtl").innerHTML = ""; AL.bt = null;
   try {
@@ -2172,18 +2183,21 @@ async function alBtRun(){
     const a = await fetchHist("1d", 3000); if (a.length && (a[a.length-1].time + 86400)*1000 > Date.now()) a.pop();
     if (a.length < 400) throw new Error("not enough history");
     st.textContent = "Testing…"; await new Promise(r => setTimeout(r, 30));
-    const R = alBtCalc(a); AL.bt = R; const redraw = w => { AL.win = {a:w.a, b:w.b}; alBtRender(R, out, AL.win, btAmt("alAmt")); };
+    AL.btCs = a; const R = alBtCalc(a, alBtX()); AL.bt = R; const redraw = w => { AL.win = {a:w.a, b:w.b}; alBtRender(R, out, AL.win, btAmt("alAmt")); };
     const w = btCtl($("alBtCtl"), "alW", R.first - 1, R.n - 1, 86400, i => a[i].time, null, redraw); redraw(w);
     st.textContent = "Data up to the daily close of " + fmtDT(a[a.length-1].time).replace(/ \d\d:\d\d$/, "") + ".";
   } catch(e){ st.textContent = "Could not run: " + (e && e.message || e); }
   btn.disabled = false;
 }
-function alBtCalc(cs){
+function alBtCalc(cs, XL){
+  const LEV = Math.max(1, Math.min(10, XL && XL.lev || 1)), CAP = Math.max(0.01, Math.min(1, XL && XL.cap || 1)), liqs = [];
   const S = alSeries(cs), c = S.c, n = S.n, w = S.w, first = AL.mas[AL.mas.length-1], COST = 0.0009;
   const eq = new Array(n).fill(null), hd = new Array(n).fill(null); eq[first-1] = 1; hd[first-1] = 1;
-  const marks = [], cycles = [], yrs = {}; let prev = 0, cyc = null, inMkt = 0;
+  const marks = [], cycles = [], yrs = {}; let prev = 0, cyc = null, inMkt = 0, pe = 0, pex = 0, lock = false;
   for (let i = first; i < n; i++){
-    const e = w[i-1], r = c[i]/c[i-1] - 1, x = e*r - Math.abs(e - prev)*COST, y = new Date(cs[i].time*1000).getUTCFullYear(), startEq = eq[i-1];
+    const e = w[i-1], r = c[i]/c[i-1] - 1; if (e === 0) lock = false; const ee = lock ? 0 : e, ex = ee*CAP*LEV; if (ex > pex + 1e-12) pe = pex > 0 ? (pe*pex + c[i-1]*(ex - pex))/ex : c[i-1]; let x = ex*r - Math.abs(ex - pex)*COST;
+    if (ex > 0 && LEV > 1 && cs[i].low <= pe*(1 - (1/LEV - 0.005))){ x = -ee*CAP - Math.abs(ex - pex)*COST; lock = true; liqs.push(i); pex = 0; } else pex = ex;
+    x = Math.max(x, -0.999); const y = new Date(cs[i].time*1000).getUTCFullYear(), startEq = eq[i-1];
     eq[i] = startEq*(1 + x); hd[i] = hd[i-1]*(1 + r); if (e > 0) inMkt++;
     const Y = yrs[y] || (yrs[y] = {s:1, h:1}); Y.s *= 1 + x; Y.h *= 1 + r;
     if (Math.abs(e - prev) > 1e-9){ marks.push({i:i-1, d:e > prev ? 1 : -1, to:e, px:c[i-1]}); }
@@ -2195,7 +2209,7 @@ function alBtCalc(cs){
   if (cyc) cycles.push({i0:cyc.i0, i1:n-1, px0:cyc.px0, px1:c[n-1], ret:eq[n-1]/cyc.eq0 - 1, peak:cyc.peak, open:true});
   const dd = a => { let pk = 0, m = 0; for (let i = first-1; i < n; i++){ pk = Math.max(pk, a[i]); m = Math.max(m, 1 - a[i]/pk); } return m; }, years = (cs[n-1].time - cs[first-1].time)/31557600;
   const wins = cycles.filter(t => t.ret > 0), loss = cycles.filter(t => t.ret <= 0), avg = a => a.length ? a.reduce((s, t) => s + t.ret, 0)/a.length : 0;
-  return {cs, c, n, w, S, first, eq, hd, marks, cycles, yrs, years, ret:eq[n-1] - 1, hret:hd[n-1] - 1, cagr:Math.pow(eq[n-1], 1/years) - 1, hcagr:Math.pow(hd[n-1], 1/years) - 1, dd:dd(eq), hdd:dd(hd),
+  return {lev:LEV, cap:CAP, liqs, cs, c, n, w, S, first, eq, hd, marks, cycles, yrs, years, ret:eq[n-1] - 1, hret:hd[n-1] - 1, cagr:Math.pow(eq[n-1], 1/years) - 1, hcagr:Math.pow(hd[n-1], 1/years) - 1, dd:dd(eq), hdd:dd(hd),
     winRate:cycles.length ? wins.length/cycles.length : 0, avgWin:avg(wins), avgLoss:avg(loss), best:cycles.reduce((m, t) => Math.max(m, t.ret), -1), worst:cycles.reduce((m, t) => Math.min(m, t.ret), 1), inMkt:inMkt/(n - first), cost:COST};
 }
 function alCv(id, h){ const cv = $(id), w = Math.max(280, cv.parentNode.clientWidth || 340), dpr = window.devicePixelRatio || 1; cv.style.width = w + "px"; cv.style.height = h + "px"; cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); return {g, w, h}; }
@@ -2232,12 +2246,12 @@ function alBtRender(R, out, win, amt){
   const years = (cs[t1].time - cs[t0].time)/31557600, ret = E[t1]/amt - 1, hret = H[t1]/amt - 1, cagr = Math.pow(1 + ret, 1/years) - 1, hcagr = Math.pow(1 + hret, 1/years) - 1;
   const ddf = A => { let pk = 0, m = 0; for (let i = t0; i <= t1; i++){ pk = Math.max(pk, A[i]); m = Math.max(m, 1 - A[i]/pk); } return m; }, dd = ddf(E), hdd = ddf(H);
   const cyc = R.cycles.filter(t => t.i0 >= t0 && t.i0 <= t1), marks = R.marks.filter(m => m.i >= t0 && m.i <= t1), wins = cyc.filter(t => t.ret > 0), loss = cyc.filter(t => t.ret <= 0), avg = a => a.length ? a.reduce((x, t) => x + t.ret, 0)/a.length : 0;
-  let inM = 0; for (let i = t0 + 1; i <= t1; i++) if (R.w[i-1] > 0) inM++;
+  let inM = 0; for (let i = t0 + 1; i <= t1; i++) if (R.w[i-1] > 0) inM++; const liqs = (R.liqs || []).filter(q => q >= t0 && q <= t1), liqN = liqs.length;
   const yrs = {}; for (let i = t0 + 1; i <= t1; i++){ const y = new Date(cs[i].time*1000).getUTCFullYear(), q = yrs[y] || (yrs[y] = {s:1, h:1}); q.s *= R.eq[i]/R.eq[i-1]; q.h *= R.hd[i]/R.hd[i-1]; }
   const yrRows = Object.keys(yrs).sort().map(y => { const q = yrs[y], s_ = q.s - 1, h_ = q.h - 1; return `<li><span>${y}<small>Holding BTC ${sg(h_)}</small></span><b class="${s_ >= h_ ? "buy" : "neu"}">${sg(s_)}</b></li>`; }).join("");
   const trRows = cyc.slice().reverse().map(t => `<tr><td>${esc(dt(t.i0))}</td><td>${fmt(t.px0, 0)}</td><td>${t.open || t.i1 > t1 ? "open" : esc(dt(t.i1))}</td><td>${t.open || t.i1 > t1 ? "now " + fmt(cs[t1].close, 0) : fmt(t.px1, 0)}</td><td>${Math.round(t.peak*100)}%</td><td class="${t.ret > 0 ? "buy" : "sell"}">${sg(t.ret, 1)}</td></tr>`).join("");
-  out.innerHTML = `<div class="grid" style="margin-top:10px"><div><span>Model ends with</span><b class="${E[t1] >= H[t1] ? "buy" : ""}">${btUsd(E[t1])}</b></div><div><span>Holding BTC ends with</span><b>${btUsd(H[t1])}</b></div><div><span>Model profit</span><b class="${E[t1] >= amt ? "buy" : "sell"}">${btUsd(E[t1] - amt)}</b></div><div><span>Model, total</span><b>${sg(ret)}</b></div><div><span>Holding, total</span><b>${sg(hret)}</b></div><div><span>Holding profit</span><b>${btUsd(H[t1] - amt)}</b></div><div><span>Model per year</span><b>${pct(cagr)}</b></div><div><span>Model worst drop</span><b>${pct(dd)}</b></div><div><span>Holding worst drop</span><b>${pct(hdd)}</b></div></div>
-    <div class="sub" style="margin-top:8px">Starting with ${btUsd(amt)}. ${years.toFixed(1)} years, from ${esc(dt(t0))} to ${esc(dt(t1))}. Holding BTC made ${pct(hcagr)} per year. Fee and slippage ${(R.cost*100).toFixed(2)}% on every buy and sell, no leverage. ${cyc.length} holding periods (first buy to back in cash), ${cyc.length ? pct(wins.length/cyc.length) : "0%"} of them made money, the average winner ${sg(avg(wins), 1)} and the average loser ${sg(avg(loss), 1)}. In BTC ${pct(inM/Math.max(1, t1 - t0))} of the days, ${marks.length} buys and sells in the period. Report dates start after the model's 150 day warm-up.</div>
+  out.innerHTML = `<div class="grid" style="margin-top:10px"><div><span>Model ends with</span><b class="${E[t1] >= H[t1] ? "buy" : ""}">${btUsd(E[t1])}</b></div><div><span>Holding BTC ends with</span><b>${btUsd(H[t1])}</b></div><div><span>Model profit</span><b class="${E[t1] >= amt ? "buy" : "sell"}">${btUsd(E[t1] - amt)}</b></div><div><span>Model, total</span><b>${sg(ret)}</b></div><div><span>Holding, total</span><b>${sg(hret)}</b></div><div><span>Holding profit</span><b>${btUsd(H[t1] - amt)}</b></div><div><span>Model per year</span><b>${pct(cagr)}</b></div><div><span>Model worst drop</span><b>${pct(dd)}</b></div><div><span>Holding worst drop</span><b>${pct(hdd)}</b></div>${R.lev > 1 ? `<div><span>Liquidations</span><b class="${liqN ? "sell" : "buy"}">${liqN}</b></div>` : ""}</div>
+    <div class="sub" style="margin-top:8px">Starting with ${btUsd(amt)}. ${years.toFixed(1)} years, from ${esc(dt(t0))} to ${esc(dt(t1))}. Holding BTC made ${pct(hcagr)} per year. Fee and slippage ${(R.cost*100).toFixed(2)}% on every buy and sell. ${R.lev > 1 ? `Leverage ${R.lev}x on ${pct(R.cap)} of the account (full signal = position of ${(R.lev*R.cap).toFixed(1)} times that capital). Liquidation level = ${pct(1/R.lev - 0.005, 1)} below the average entry price of the open position, judged on the daily low; after a liquidation the model stays in cash until its next fresh buy.` : (R.cap < 1 ? `Only ${pct(R.cap)} of the account is invested, the rest stays in cash.` : "No leverage.")} ${cyc.length} holding periods (first buy to back in cash), ${cyc.length ? pct(wins.length/cyc.length) : "0%"} of them made money, the average winner ${sg(avg(wins), 1)} and the average loser ${sg(avg(loss), 1)}. In BTC ${pct(inM/Math.max(1, t1 - t0))} of the days, ${marks.length} buys and sells in the period. Report dates start after the model's 150 day warm-up.</div>
     <div class="lbl" style="margin-top:12px">Price (log scale), green background = holding BTC, ▲ buy, ▼ sell</div><div style="position:relative"><canvas id="alCv1"></canvas></div><div class="sub" id="alRead" style="min-height:18px">Touch the chart to read a day.</div>
     <div class="lbl" style="margin-top:8px">Your money in dollars: model vs holding BTC (log scale)</div><div><canvas id="alCv2"></canvas></div>
     <div class="lbl" style="margin-top:12px">Year by year</div><ul class="r">${yrRows}</ul>
@@ -2250,7 +2264,8 @@ function alBtRender(R, out, win, amt){
   g.strokeStyle = FG; g.lineWidth = 1.2; g.beginPath(); for (let i = t0; i <= t1; i++){ const x = A.X(i), y = A.Y(cs[i].close); i === t0 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke();
   const m100 = R.S.M[1]; g.strokeStyle = ACC; g.lineWidth = 1; g.globalAlpha = 0.8; g.beginPath(); let st0 = false; for (let i = t0; i <= t1; i++){ const m = m100[i]; if (m == null) continue; const x = A.X(i), y = A.Y(m); st0 ? g.lineTo(x, y) : (g.moveTo(x, y), st0 = true); } g.stroke(); g.globalAlpha = 1;
   marks.forEach(m => { const x = A.X(m.i), y = A.Y(m.px), sz = 3.2; g.fillStyle = m.d > 0 ? UPc : DNc; g.beginPath(); if (m.d > 0){ g.moveTo(x, y + 1); g.lineTo(x - sz, y + 1 + sz*1.7); g.lineTo(x + sz, y + 1 + sz*1.7); } else { g.moveTo(x, y - 1); g.lineTo(x - sz, y - 1 - sz*1.7); g.lineTo(x + sz, y - 1 - sz*1.7); } g.closePath(); g.fill(); });
-  const c2 = alCv("alCv2", 170), g2 = c2.g; let lo2 = Infinity, hi2 = 0; for (let i = t0; i <= t1; i++){ lo2 = Math.min(lo2, E[i], H[i]); hi2 = Math.max(hi2, E[i], H[i]); } lo2 *= 0.9; hi2 *= 1.1;
+  liqs.forEach(q => { g.fillStyle = "#ff00aa"; g.beginPath(); g.arc(A.X(q), A.Y(cs[q].low), 4, 0, 6.3); g.fill(); });
+  const c2 = alCv("alCv2", 170), g2 = c2.g; let lo2 = Infinity, hi2 = 0; for (let i = t0; i <= t1; i++){ lo2 = Math.max(1e-9, Math.min(lo2, E[i], H[i])); hi2 = Math.max(hi2, E[i], H[i]); } lo2 *= 0.9; hi2 *= 1.1;
   const B = alAxes(g2, c2.w, c2.h, pad, lo2, hi2, t0, t1, cs, btUsdK);
   [[H, "#7d8b99"], [E, ACC]].forEach(([arr, col]) => { g2.strokeStyle = col; g2.lineWidth = 1.6; g2.beginPath(); for (let i = t0; i <= t1; i++){ const x = B.X(i), y = B.Y(arr[i]); i === t0 ? g2.moveTo(x, y) : g2.lineTo(x, y); } g2.stroke(); });
   g2.font = "11px -apple-system,Segoe UI,Roboto,sans-serif"; g2.textAlign = "left"; g2.textBaseline = "top"; g2.fillStyle = ACC; g2.fillText("Model " + btUsd(E[t1]), pad.l + 6, pad.t + 2); g2.fillStyle = "#7d8b99"; g2.fillText("Holding BTC " + btUsd(H[t1]), pad.l + 6, pad.t + 16);
@@ -2324,7 +2339,7 @@ function simulate(cs, sigs, opts = {}){
     const legs = pos.legs.concat({f:pos.rem, x:px, c:why === 'target' ? costM : cost}); let gross = 0, cst = 0, fx = 0, ft = 0;
     for (const l of legs){ gross += l.f*(l.x - pos.e)*pos.d; cst += l.f*(pos.e*pos.ce + l.x*(l.c != null ? l.c : cost)); ft += l.f; }
     const R = (gross - cst)/pos.risk, notional = Math.min(lev, riskF*pos.e/pos.risk); const ret = (gross - cst)/pos.e*notional; // fraction of equity
-    eq *= 1 + ret; trades.push({d:pos.d, i0:pos.i0, i1:j, e:pos.e, x:px, R, ret, why, setup:pos.setup, bars:j - pos.i0}); if (why === 'stop') cool = j + (opts.cool || 0); pos = null;
+    eq *= 1 + ret; trades.push({d:pos.d, i0:pos.i0, i1:j, e:pos.e, x:px, R, ret, why, setup:pos.setup, bars:j - pos.i0, rk:pos.risk, nt:notional}); if (why === 'stop') cool = j + (opts.cool || 0); pos = null;
   };
   for (let j = from; j <= to; j++){
     const c = cs[j];
@@ -2851,7 +2866,7 @@ async function trLoad(tf, want, hwant){
   const cs = done(await fetchHist(tf, want || C.want), tf), hcs = done(await fetchHist(C.htf, hwant || C.htfWant), C.htf);
   return {cs, hcs, t:cs[cs.length-1].time};
 }
-function trEval(tf, D){
+function trEval(tf, D, X){
   const L = TREDGE.L, C = TR_CFG[tf], cs = D.cs.map(trConv), sec = TFSEC[tf], n = cs.length, lastC = cs[n-1];
   cs.push({t:lastC.t + sec, o:lastC.c, h:lastC.c, l:lastC.c, c:lastC.c, v:0, tb:0});
   const I = L.bundle(cs), data = {tf:{}, funding:[], fng:[]}; data.tf[tf] = cs; data.tf[C.htf] = D.hcs.map(trConv);
@@ -2859,7 +2874,11 @@ function trEval(tf, D){
   for (const def of C.strats){
     const S = TREDGE.M[def.id], row = {def, state:"flat", trades:[]};
     try {
-      const sigs = S.signals(cs, I, def.P, ctx), so = Object.assign({cost:0.0009, costMaker:0.0003, thru:0.0002, from:260, to:n}, S.simOpts || {}, S.exitFn ? {exitFn:S.exitFn(cs, I, def.P, ctx)} : {}), r = L.simulate(cs, sigs, so), lt = r.trades[r.trades.length-1];
+      let sigs = S.signals(cs, I, def.P, ctx); const fixedM = X && X.mode === "fixed";
+      if (X && X.mode === "fixed") sigs = sigs.map((s_, i) => s_ && I.atr[i] ? Object.assign({}, s_, {sl:cs[i].c - s_.dir*X.k*I.atr[i], tp1:cs[i].c + s_.dir*X.m*X.k*I.atr[i], tp2:null, part:1, trailK:null, trailNow:false, maxBars:Math.round(5*86400/sec), rmin:0, rmax:99}) : null);
+      else if (X && X.mode === "part") sigs = sigs.map((s_, i) => s_ ? Object.assign({}, s_, {tp1:cs[i].c + s_.dir*X.m*Math.abs(cs[i].c - s_.sl), part:0.5, tp2:null}) : null);
+      const so = Object.assign({cost:0.0009, costMaker:0.0003, thru:0.0002, from:260, to:n}, S.simOpts || {}, S.exitFn && !fixedM ? {exitFn:S.exitFn(cs, I, def.P, ctx)} : {}, X ? {lev:X.lev*X.cap, risk:X.risk} : {}), r = L.simulate(cs, sigs, so), lt = r.trades[r.trades.length-1];
+      if (X) trLiq(cs, r.trades, X.lev, X.risk);
       r.trades.forEach(t => { if (t.i0 >= start){ t.sid = def.id; all.push(t); row.trades.push(t); } });
       if (r.open){ row.state = r.open.i0 === n ? "enter" : "hold"; row.pos = r.open; }
       else if (r.pending && r.pending.i0 >= n - 1 && r.pending.lp != null){ row.state = "pending"; row.pos = {d:r.pending.d, lp:r.pending.lp, sl:r.pending.sl, tp1:r.pending.tp1}; }
@@ -2920,49 +2939,76 @@ function trEnter(){ trRender(); trEnsure(); }
 function trSetTf(tf){ if (!TR_CFG[tf]) return; TRD.tf = tf; try { localStorage.setItem("btc_trtf", tf); } catch(e){} $("trdBtOut").innerHTML = ""; $("trdBtSt").textContent = ""; $("trdBtCtl").innerHTML = ""; TRD.bt = null; trRender(); trEnsure(); }
 setInterval(async () => { const t = document.getElementById("t-trd"); if (t && t.classList.contains("on")) trEnsure(); if (A.on) if (TRD.tf !== "4h" || !(t && t.classList.contains("on"))) await trEnsure("4h"); }, 60000);
 /* ---- backtest ---- */
+/* isolated-margin liquidation check: a trade is liquidated when price reaches entry -+ (1/leverage - 0.5% maintenance) before its exit. The loss is then the whole margin (position size / leverage). */
+function trLiq(cs, trs, lev, riskF){
+  const liqD = 1/lev - 0.005;
+  trs.forEach(t => {
+    t.liq = false; t.sd = t.rk && t.e ? t.rk/t.e : null; if (!(lev > 1.0001) || !(liqD > 0) || !t.nt) return;
+    const lp = t.e*(1 - t.d*liqD); let hit = t.d > 0 ? t.x <= lp : t.x >= lp; const last = t.why === "target" ? t.i1 : t.i1 - 1;
+    for (let j = t.i0; !hit && j <= last && j < cs.length; j++) hit = t.d > 0 ? cs[j].l <= lp : cs[j].h >= lp;
+    if (hit){ t.liq = true; t.ret = -(t.nt/lev); t.R = t.ret/riskF; t.x = lp; t.why = "liquidated"; }
+  });
+}
+function trBtX(){
+  const ex = $("trdExit").value, lev = Math.max(1, Math.min(10, +$("trdLev").value || 5)), risk = Math.max(0.001, Math.min(0.2, (+$("trdRisk").value || 1)/100)), cap = Math.max(0.01, Math.min(1, (+$("trdCap").value || 100)/100));
+  try { const o = {}; ["trdLev", "trdRisk", "trdCap", "trdExit", "trdFxK", "trdFxM"].forEach(id => { o[id] = $(id).value; }); localStorage.setItem("btc_trbt", JSON.stringify(o)); } catch(e){}
+  return ex === "fixed" ? {mode:"fixed", lev, risk, cap, k:+$("trdFxK").value, m:+$("trdFxM").value} : ex.indexOf("part") === 0 ? {mode:"part", lev, risk, cap, m:+ex.slice(4)} : {mode:"own", lev, risk, cap};
+}
 async function trBtRun(){
-  const btn = $("trdBtRun"), st = $("trdBtSt"), out = $("trdBtOut"), tf = TRD.tf, C = TR_CFG[tf]; if (btn.disabled) return; btn.disabled = true; out.innerHTML = ""; $("trdBtCtl").innerHTML = ""; TRD.bt = null;
+  const btn = $("trdBtRun"), st = $("trdBtSt"), out = $("trdBtOut"), tf = TRD.tf, C = TR_CFG[tf]; if (btn.disabled) return; btn.disabled = true; out.innerHTML = ""; $("trdBtCtl").innerHTML = ""; TRD.bt = null; TRD.btD = null;
   try {
-    st.textContent = `Loading ${tf} history…`; const D = await trLoad(tf, C.btWant, Math.ceil(C.btWant*TFSEC[tf]/TFSEC[C.htf]) + 300);
-    st.textContent = "Testing…"; await new Promise(r => setTimeout(r, 30)); const E = trEval(tf, D); TRD.bt = E; const redraw = w => { TRD.win = {a:w.a, b:w.b}; trBtRender(E, out, TRD.win, btAmt("trdAmt")); };
-    const w = btCtl($("trdBtCtl"), "trW", E.start, E.n - 1, TFSEC[tf], i => E.cs[i].t, null, redraw); redraw(w); st.textContent = `Data up to the ${tf} close of ${fmtDT(D.t)}.`;
+    st.textContent = `Loading ${tf} history…`; const D = await trLoad(tf, C.btWant, Math.ceil(C.btWant*TFSEC[tf]/TFSEC[C.htf]) + 300); D.tfk = tf; TRD.btD = D;
+    st.textContent = "Testing…"; await new Promise(r => setTimeout(r, 30)); trBtApply(true); st.textContent = `Data up to the ${tf} close of ${fmtDT(D.t)}.`;
   } catch(e){ st.textContent = "Could not run: " + (e && e.message || e); }
   btn.disabled = false;
 }
+function trBtApply(first){
+  const D = TRD.btD, out = $("trdBtOut"); if (!D || D.tfk !== TRD.tf) return; const tf = TRD.tf;
+  try {
+    const E = trEval(tf, D, trBtX()); TRD.bt = E; const redraw = w => { TRD.win = {a:w.a, b:w.b}; trBtRender(TRD.bt, out, TRD.win, btAmt("trdAmt")); };
+    if (first || !$("trWFrom")){ const w = btCtl($("trdBtCtl"), "trW", E.start, E.n - 1, TFSEC[tf], i => TRD.bt.cs[i].t, null, redraw); redraw(w); } else redraw(TRD.win);
+  } catch(e){ $("trdBtSt").textContent = "Could not run: " + (e && e.message || e); }
+}
 function trBtRender(E, out, win, amt){
-  const cs = E.cs, n = E.n, t0 = win.a, t1 = win.b, trs = E.all.filter(t => t.i0 >= t0 && t.i1 <= t1), pct = (v, d = 0) => (v*100).toFixed(d) + "%", sg = v => (v >= 0 ? "+" : "") + pct(v), dt = i => btDT(cs[i].t);
-  const eq = new Array(n).fill(null); let cur = amt, k = 0; for (let i = t0; i <= t1; i++){ while (k < trs.length && trs[k].i1 <= i){ cur *= 1 + trs[k].ret; k++; } eq[i] = cur; } const hd = cs.map((x, i) => i >= t0 && i <= t1 ? amt*x.c/cs[t0].c : null);
-  const ddf = A => { let pk = 0, m = 0; for (let i = t0; i <= t1; i++){ pk = Math.max(pk, A[i]); m = Math.max(m, 1 - A[i]/pk); } return m; }, dd = ddf(eq), hdd = ddf(hd), years = (cs[t1].t - cs[t0].t)/31557600, ret = eq[t1]/amt - 1, hret = hd[t1]/amt - 1;
-  const wins = trs.filter(t => t.R > 0), losses = trs.filter(t => t.R <= 0), gw = wins.reduce((x, t) => x + t.R, 0), gl = -losses.reduce((x, t) => x + t.R, 0), avgR = trs.length ? trs.reduce((x, t) => x + t.R, 0)/trs.length : 0, pf = gl > 0 ? gw/gl : 0;
-  const per = E.rows.map(r => { const a = r.trades.filter(t => t.i0 >= t0 && t.i1 <= t1), w = a.filter(t => t.R > 0).length, av = a.length ? a.reduce((x, t) => x + t.R, 0)/a.length : 0; return `<tr><td>${esc(r.def.name)}</td><td>${a.length}</td><td>${a.length ? Math.round(w/a.length*100) : 0}%</td><td class="${av > 0 ? "buy" : "sell"}">${av > 0 ? "+" : ""}${av.toFixed(2)}R</td></tr>`; }).join("");
-  const yrs = {}; trs.forEach(t => { const y = new Date(cs[Math.min(t.i1, n-1)].t*1000).getUTCFullYear(); yrs[y] = (yrs[y] || 1)*(1 + t.ret); });
-  const yrRows = Object.keys(yrs).sort().map(y => `<li><span>${y}</span><b class="${yrs[y] >= 1 ? "buy" : "sell"}">${sg(yrs[y] - 1)}</b></li>`).join("");
-  const tr = trs.slice().reverse().slice(0, 150).map(t => `<tr><td>${esc(dt(t.i0))}</td><td>${t.d > 0 ? "long" : "short"}</td><td>${fmt(t.e, 0)}</td><td>${fmt(t.x, 0)}</td><td>${esc(t.why)}</td><td class="${t.R > 0 ? "buy" : "sell"}">${t.R > 0 ? "+" : ""}${t.R.toFixed(2)}R</td></tr>`).join("");
-  const winRows = W => { const secs = W*86400, rr = []; let a = t0; while (true){ let b = a + 1; while (b <= t1 && cs[b].t < cs[a].t + secs) b++; if (b > t1) break; rr.push({s:eq[b]/eq[a] - 1, h:hd[b]/hd[a] - 1}); a = b; } if (!rr.length) return `<li><span>${W}-day windows</span><b>too short</b></li>`; const pos = rr.filter(r => r.s > 0).length, beat = rr.filter(r => r.s > r.h).length, ex = rr.reduce((x, r) => x + r.s - r.h, 0)/rr.length, avg = rr.reduce((x, r) => x + r.s, 0)/rr.length;
-    return `<li><span>${W}-day windows (${rr.length})<small>Strategies made money in ${pos}, beat holding BTC in ${beat}</small></span><b>${Math.round(pos/rr.length*100)}% up, ${Math.round(beat/rr.length*100)}% beat BTC</b></li><li><span>Average, worst and best ${W}-day window<small>Average difference against holding BTC ${ex >= 0 ? "+" : ""}${(ex*100).toFixed(1)}%</small></span><b>${sg(avg)}, ${sg(Math.min(...rr.map(r => r.s)))}, ${sg(Math.max(...rr.map(r => r.s)))}</b></li>`; };
-  const winHtml = `<div class="lbl" style="margin-top:12px">Short periods against holding BTC</div><ul class="r">${winRows(30)}${winRows(90)}</ul>`;
-  out.innerHTML = `<div class="grid" style="margin-top:10px"><div><span>Strategies end with</span><b class="${eq[t1] >= hd[t1] ? "buy" : ""}">${btUsd(eq[t1])}</b></div><div><span>Holding BTC ends with</span><b>${btUsd(hd[t1])}</b></div><div><span>Strategy profit</span><b class="${eq[t1] >= amt ? "buy" : "sell"}">${btUsd(eq[t1] - amt)}</b></div><div><span>Strategies, total</span><b>${sg(ret)}</b></div><div><span>Holding, total</span><b>${sg(hret)}</b></div><div><span>Holding profit</span><b>${btUsd(hd[t1] - amt)}</b></div><div><span>Strategies, worst drop</span><b>${pct(dd)}</b></div><div><span>Holding, worst drop</span><b>${pct(hdd)}</b></div><div><span>Trades, won / avg</span><b>${trs.length}, ${trs.length ? pct(wins.length/trs.length) : "--"} / ${avgR > 0 ? "+" : ""}${avgR.toFixed(2)}R</b></div></div>
-    <div class="sub" style="margin-top:8px">Starting with ${btUsd(amt)}. ${years.toFixed(1)} years, from ${esc(dt(t0))} to ${esc(dt(t1))}. Profit factor ${pf.toFixed(2)}. ${TR_CFG[E.tf].ok ? "" : "This timeframe is not validated: on unseen data its strategies lost money, so a good-looking result here is mostly luck and tuning. "}Costs: 0.09% on market and stop exits, 0.03% on limit entries and targets. Every trade risks 1% of the account and trades are compounded one after another, so overlapping trades are treated as if they used the full account in turn. The settings were chosen on similar data, so a good-looking past is better than what to expect.</div>
+  const cs = E.cs, n = E.n, t0 = win.a, t1 = win.b, X = trBtX(), trs = E.all.filter(t => t.i0 >= t0 && t.i1 <= t1), pct = (v, d = 0) => (v*100).toFixed(d) + "%", sg = (v, d = 0) => (v >= 0 ? "+" : "") + pct(v, d), dt = i => btDT(cs[i].t);
+  const eq = new Array(n).fill(null); let cur = amt, k = 0; for (let i = t0; i <= t1; i++){ while (k < trs.length && trs[k].i1 <= i){ cur *= 1 + trs[k].ret; k++; } eq[i] = cur; }
+  let pk = 0, dd = 0; for (let i = t0; i <= t1; i++){ pk = Math.max(pk, eq[i]); dd = Math.max(dd, 1 - eq[i]/pk); }
+  const N = trs.length, wins = trs.filter(t => t.R > 0), losses = trs.filter(t => t.R <= 0), gw = wins.reduce((x, t) => x + t.R, 0), gl = -losses.reduce((x, t) => x + t.R, 0), avgR = N ? trs.reduce((x, t) => x + t.R, 0)/N : 0, pf = gl > 0 ? gw/gl : 0;
+  const avgRet = N ? trs.reduce((x, t) => x + t.ret, 0)/N : 0, avgMove = N ? trs.reduce((x, t) => x + (t.x - t.e)*t.d/t.e, 0)/N : 0, avgW = wins.length ? wins.reduce((x, t) => x + t.ret, 0)/wins.length : 0, avgL = losses.length ? losses.reduce((x, t) => x + t.ret, 0)/losses.length : 0;
+  const best = N ? Math.max(...trs.map(t => t.ret)) : 0, worst = N ? Math.min(...trs.map(t => t.ret)) : 0, liq = trs.filter(t => t.liq), years = (cs[t1].t - cs[t0].t)/31557600, ret = eq[t1]/amt - 1;
+  const sds = trs.map(t => t.sd).filter(x => x).sort((a, b) => a - b), medSd = sds.length ? sds[sds.length >> 1] : 0, p90 = sds.length ? sds[Math.min(sds.length - 1, Math.floor(sds.length*0.9))] : 0, liqD = 1/X.lev - 0.005, safeLev = p90 ? Math.floor(1/(p90 + 0.005)) : 0;
+  const per = E.rows.map(r => { const a = r.trades.filter(t => t.i0 >= t0 && t.i1 <= t1), w = a.filter(t => t.R > 0).length, av = a.length ? a.reduce((x, t) => x + t.ret, 0)/a.length : 0, lq = a.filter(t => t.liq).length; return `<tr><td>${esc(r.def.name)}</td><td>${a.length}</td><td>${a.length ? Math.round(w/a.length*100) : 0}%</td><td class="${av > 0 ? "buy" : "sell"}">${sg(av, 2)}</td><td>${lq}</td></tr>`; }).join("");
+  const yrs = {}; trs.forEach(t => { const y = new Date(cs[Math.min(t.i1, n-1)].t*1000).getUTCFullYear(); (yrs[y] = yrs[y] || {e:1, n:0, w:0}); yrs[y].e *= 1 + t.ret; yrs[y].n++; if (t.R > 0) yrs[y].w++; });
+  const yrRows = Object.keys(yrs).sort().map(y => `<li><span>${y}<small>${yrs[y].n} trades, ${Math.round(yrs[y].w/yrs[y].n*100)}% won</small></span><b class="${yrs[y].e >= 1 ? "buy" : "sell"}">${sg(yrs[y].e - 1)}</b></li>`).join("");
+  const winRows = W => { const secs = W*86400, rr = []; let a = t0; while (true){ let b = a + 1; while (b <= t1 && cs[b].t < cs[a].t + secs) b++; if (b > t1) break; rr.push(eq[b]/eq[a] - 1); a = b; } if (!rr.length) return `<li><span>${W}-day periods</span><b>too short</b></li>`; const pos = rr.filter(r => r > 0).length;
+    return `<li><span>${W}-day periods (${rr.length})<small>${pos} ended with a profit</small></span><b>${Math.round(pos/rr.length*100)}% up</b></li><li><span>Average, worst and best ${W}-day period</span><b>${sg(rr.reduce((x, r) => x + r, 0)/rr.length)}, ${sg(Math.min(...rr))}, ${sg(Math.max(...rr))}</b></li>`; };
+  const tr = trs.slice().reverse().slice(0, 150).map(t => `<tr><td>${esc(dt(t.i0))}</td><td>${t.d > 0 ? "long" : "short"}</td><td>${fmt(t.e, 0)}</td><td>${fmt(t.x, 0)}</td><td>${t.liq ? '<b class="sell">LIQUIDATED</b>' : esc(t.why)}</td><td class="${t.ret > 0 ? "buy" : "sell"}">${sg(t.ret, 1)}</td></tr>`).join("");
+  const exLab = X.mode === "fixed" ? `fixed stop ${X.k} ATR and target ${(X.k*X.m).toFixed(1)} ATR` : X.mode === "part" ? `the strategies' own exits plus half off at ${X.m}R` : "the strategies' own stop and exit";
+  out.innerHTML = `<div class="grid" style="margin-top:10px"><div><span>Win rate</span><b class="${wins.length/Math.max(1, N) >= 0.5 ? "buy" : ""}">${N ? pct(wins.length/N) : "--"}</b></div><div><span>Average profit per trade</span><b class="${avgRet > 0 ? "buy" : "sell"}">${sg(avgRet, 2)}</b></div><div><span>Average R per trade</span><b class="${avgR > 0 ? "buy" : "sell"}">${avgR > 0 ? "+" : ""}${avgR.toFixed(2)}R</b></div><div><span>Average winner</span><b class="buy">${sg(avgW, 2)}</b></div><div><span>Average loser</span><b class="sell">${sg(avgL, 2)}</b></div><div><span>Profit factor</span><b>${pf.toFixed(2)}</b></div><div><span>Best trade</span><b class="buy">${sg(best, 1)}</b></div><div><span>Worst trade</span><b class="sell">${sg(worst, 1)}</b></div><div><span>Liquidations</span><b class="${liq.length ? "sell" : "buy"}">${liq.length} of ${N}</b></div><div><span>Ends with</span><b>${btUsd(eq[t1])}</b></div><div><span>Total profit</span><b class="${eq[t1] >= amt ? "buy" : "sell"}">${btUsd(eq[t1] - amt)} (${sg(ret)})</b></div><div><span>Worst drop of the account</span><b>${pct(dd)}</b></div></div>
+    <div class="sub" style="margin-top:8px">Per trade figures are changes of the account at ${X.lev}x leverage, ${pct(X.risk, 1)} of the account risked per trade and at most ${pct(X.cap)} of the account used as margin base (position at most ${(X.lev*X.cap).toFixed(1)} times the account) (the average price move per trade was ${sg(avgMove, 2)}). Exits: ${exLab}. ${N} trades over ${years.toFixed(1)} years, from ${esc(dt(t0))} to ${esc(dt(t1))}. Costs: 0.09% on market and stop exits, 0.03% on limit entries and targets. Trades are added one after another, so overlapping trades are treated as if each used the full account in turn. ${TR_CFG[E.tf].ok ? "" : "This timeframe is not validated: on unseen data its strategies lost money. "}The settings were chosen on similar data, so a good-looking past is better than what to expect.</div>
+    <div class="lbl" style="margin-top:12px">Leverage check (isolated margin, ${X.lev}x)</div><ul class="r"><li><span>Liquidation price<small>Assumes 0.5% maintenance margin; real exchanges differ a little</small></span><b>${X.lev > 1 ? pct(liqD, 1) + " from entry" : "none at 1x"}</b></li><li><span>Your stop distance<small>Median, and 9 out of 10 trades within</small></span><b>${pct(medSd, 1)}, ${pct(p90, 1)}</b></li><li><span>Highest leverage that keeps the stop before liquidation<small>For 9 out of 10 of these trades</small></span><b class="${X.lev <= safeLev ? "buy" : "sell"}">${safeLev || "--"}x</b></li><li><span>Liquidated trades<small>${liq.length ? "Price hit the liquidation level before the exit. Lower the leverage or widen the margin." : "None hit the liquidation level before their exit."}</small></span><b class="${liq.length ? "sell" : "buy"}">${liq.length} of ${N}</b></li></ul>
     <div class="lbl" style="margin-top:12px">Price (log scale), ▲ long entry, ▼ short entry, dots = exits (green win, red loss)</div><canvas id="trCv1"></canvas><div class="sub" id="trRead" style="min-height:18px">Touch the chart to read a candle.</div>
-    <div class="lbl" style="margin-top:8px">Your money in dollars: strategies vs holding BTC (log scale)</div><canvas id="trCv2"></canvas>
-    <div class="lbl" style="margin-top:12px">By strategy</div><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:left;color:var(--mut)"><th>Strategy</th><th>Trades</th><th>Won</th><th>Average</th></tr></thead><tbody>${per}</tbody></table></div>
-    ${winHtml}
+    <div class="lbl" style="margin-top:8px">Your account in dollars (log scale)</div><canvas id="trCv2"></canvas>
+    <div class="lbl" style="margin-top:12px">By strategy</div><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:left;color:var(--mut)"><th>Strategy</th><th>Trades</th><th>Won</th><th>Avg profit</th><th>Liq.</th></tr></thead><tbody>${per}</tbody></table></div>
+    <div class="lbl" style="margin-top:12px">Short periods</div><ul class="r">${winRows(30)}${winRows(90)}</ul>
     <div class="lbl" style="margin-top:12px">By year (strategies together)</div><ul class="r">${yrRows}</ul>
-    <div class="lbl" style="margin-top:12px">Trades, newest first${trs.length > 150 ? " (last 150)" : ""}</div><div style="overflow:auto;max-height:340px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:left;color:var(--mut)"><th>Entry</th><th>Side</th><th>In</th><th>Out</th><th>Exit</th><th>Result</th></tr></thead><tbody>${tr}</tbody></table></div>`;
+    <div class="lbl" style="margin-top:12px">Trades, newest first${trs.length > 150 ? " (last 150)" : ""}</div><div style="overflow:auto;max-height:340px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:left;color:var(--mut)"><th>Entry</th><th>Side</th><th>In</th><th>Out</th><th>Exit</th><th>Account</th></tr></thead><tbody>${tr}</tbody></table></div>`;
   const cv = alCv("trCv1", 280), g = cv.g, css = getComputedStyle(document.documentElement), UPc = css.getPropertyValue("--up").trim() || "#26a69a", DNc = css.getPropertyValue("--dn").trim() || "#ef5350", ACC = css.getPropertyValue("--acc").trim() || "#f7931a", FG = css.getPropertyValue("--fg").trim() || "#e6edf3";
   const rc = cs.map(x => ({time:x.t, close:x.c})); let lo = Infinity, hi = 0; for (let i = t0; i <= t1; i++){ lo = Math.min(lo, cs[i].l); hi = Math.max(hi, cs[i].h); } lo *= 0.9; hi *= 1.1;
   const pad = {l:36, r:6, t:6, b:16}, A = alAxes(g, cv.w, cv.h, pad, lo, hi, t0, t1, rc, v => v >= 1000 ? (v/1000) + "k" : String(v));
   g.strokeStyle = FG; g.lineWidth = 1.1; g.beginPath(); for (let i = t0; i <= t1; i++){ const x = A.X(i), y = A.Y(cs[i].c); i === t0 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke();
-  trs.forEach(t => { const x = A.X(t.i0), y = A.Y(t.e), s_ = 3; g.fillStyle = t.d > 0 ? UPc : DNc; g.beginPath(); if (t.d > 0){ g.moveTo(x, y + 1); g.lineTo(x - s_, y + 1 + s_*1.7); g.lineTo(x + s_, y + 1 + s_*1.7); } else { g.moveTo(x, y - 1); g.lineTo(x - s_, y - 1 - s_*1.7); g.lineTo(x + s_, y - 1 - s_*1.7); } g.closePath(); g.fill(); g.fillStyle = t.R > 0 ? UPc : DNc; g.beginPath(); g.arc(A.X(Math.min(t.i1, t1)), A.Y(t.x), 1.8, 0, 6.3); g.fill(); });
-  const c2 = alCv("trCv2", 170), g2 = c2.g; let lo2 = Infinity, hi2 = 0; for (let i = t0; i <= t1; i++){ lo2 = Math.min(lo2, eq[i], hd[i]); hi2 = Math.max(hi2, eq[i], hd[i]); } lo2 *= 0.9; hi2 *= 1.1;
+  trs.forEach(t => { const x = A.X(t.i0), y = A.Y(t.e), s_ = 3; g.fillStyle = t.d > 0 ? UPc : DNc; g.beginPath(); if (t.d > 0){ g.moveTo(x, y + 1); g.lineTo(x - s_, y + 1 + s_*1.7); g.lineTo(x + s_, y + 1 + s_*1.7); } else { g.moveTo(x, y - 1); g.lineTo(x - s_, y - 1 - s_*1.7); g.lineTo(x + s_, y - 1 - s_*1.7); } g.closePath(); g.fill(); g.fillStyle = t.liq ? "#ff00aa" : t.R > 0 ? UPc : DNc; g.beginPath(); g.arc(A.X(Math.min(t.i1, t1)), A.Y(t.x), t.liq ? 3.5 : 1.8, 0, 6.3); g.fill(); });
+  const c2 = alCv("trCv2", 170), g2 = c2.g; let lo2 = Infinity, hi2 = 0; for (let i = t0; i <= t1; i++){ lo2 = Math.min(lo2, eq[i]); hi2 = Math.max(hi2, eq[i]); } lo2 *= 0.9; hi2 *= 1.1; if (lo2 <= 0) lo2 = 1;
   const B = alAxes(g2, c2.w, c2.h, pad, lo2, hi2, t0, t1, rc, btUsdK);
-  [[hd, "#7d8b99"], [eq, ACC]].forEach(([arr, col]) => { g2.strokeStyle = col; g2.lineWidth = 1.6; g2.beginPath(); for (let i = t0; i <= t1; i++){ const x = B.X(i), y = B.Y(arr[i]); i === t0 ? g2.moveTo(x, y) : g2.lineTo(x, y); } g2.stroke(); });
-  g2.font = "11px -apple-system,Segoe UI,Roboto,sans-serif"; g2.textAlign = "left"; g2.textBaseline = "top"; g2.fillStyle = ACC; g2.fillText("Strategies " + btUsd(eq[t1]), pad.l + 6, pad.t + 2); g2.fillStyle = "#7d8b99"; g2.fillText("Holding BTC " + btUsd(hd[t1]), pad.l + 6, pad.t + 16);
-  const cv1 = $("trCv1"), rd = $("trRead"), show = ev => { const r = cv1.getBoundingClientRect(), x = ev.clientX - r.left, i = Math.max(t0, Math.min(t1, Math.round(t0 + (x - pad.l)/(cv.w - pad.l - pad.r)*(t1 - t0)))); rd.textContent = `${fmtDT(cs[i].t)}: BTC ${fmt(cs[i].c, 0)}, strategies ${btUsd(eq[i])}, holding ${btUsd(hd[i])}`; };
+  g2.strokeStyle = ACC; g2.lineWidth = 1.6; g2.beginPath(); for (let i = t0; i <= t1; i++){ const x = B.X(i), y = B.Y(Math.max(eq[i], lo2)); i === t0 ? g2.moveTo(x, y) : g2.lineTo(x, y); } g2.stroke();
+  g2.font = "11px -apple-system,Segoe UI,Roboto,sans-serif"; g2.textAlign = "left"; g2.textBaseline = "top"; g2.fillStyle = ACC; g2.fillText("Account " + btUsd(eq[t1]), pad.l + 6, pad.t + 2);
+  const cv1 = $("trCv1"), rd = $("trRead"), show = ev => { const r = cv1.getBoundingClientRect(), x = ev.clientX - r.left, i = Math.max(t0, Math.min(t1, Math.round(t0 + (x - pad.l)/(cv.w - pad.l - pad.r)*(t1 - t0)))); rd.textContent = `${fmtDT(cs[i].t)}: BTC ${fmt(cs[i].c, 0)}, account ${btUsd(eq[i])}`; };
   cv1.onpointerdown = show; cv1.onpointermove = ev => { if (ev.buttons || ev.pointerType === "touch") show(ev); };
 }
 
-$("trdTfs").onclick = e => { const t = e.target.dataset.tf; if (t) trSetTf(t); }; $("trdBtRun").onclick = trBtRun; btInitAmt("trdAmt"); $("trdAmt").onchange = () => { $("alAmt").value = $("trdAmt").value; if (TRD.bt) trBtRender(TRD.bt, $("trdBtOut"), TRD.win, btAmt("trdAmt")); };
+$("trdTfs").onclick = e => { const t = e.target.dataset.tf; if (t) trSetTf(t); }; $("trdBtRun").onclick = trBtRun; btInitAmt("trdAmt"); try { const q = JSON.parse(localStorage.getItem("btc_trbt") || "null"); if (q) for (const k in q) if ($(k)) $(k).value = q[k]; } catch(e){} $("trdFx").hidden = $("trdExit").value !== "fixed";
+  $("trdAmt").onchange = () => { $("alAmt").value = $("trdAmt").value; trBtApply(); };
+  ["trdLev", "trdRisk", "trdCap", "trdExit", "trdFxK", "trdFxM"].forEach(id => { $(id).onchange = () => { $("trdFx").hidden = $("trdExit").value !== "fixed"; trBtApply(); }; });
 /* ================= PRO ENGINE =================
    Version 2, built from the criteria of professional traders. One code path for the live signal and the backtest. Everything it reads is known at the close of candle i.
    Profiles by timeframe: scalp (1m-15m), mid-term (1h-4h), long-term (1d, 1w). Each profile has its own setups.
@@ -3704,7 +3750,7 @@ function initBT(){
   $("btWait").onchange = e => { BT.wait = e.target.checked; btSave(); };
   $("btCost").onchange = e => { const v = parseFloat(e.target.value); BT.cost = Number.isFinite(v) && v >= 0 ? Math.min(v, 5) : 0.075; e.target.value = BT.cost; btSave(); };
   $("btRisk").onchange = e => { const v = parseFloat(e.target.value); BT.risk = Number.isFinite(v) && v > 0 ? Math.min(v, 100) : 1; e.target.value = BT.risk; btSave(); };
-  $("btRun").onclick = runBT; $("alBtRun").onclick = alBtRun; btInitAmt("alAmt"); $("alAmt").onchange = () => { $("trdAmt").value = $("alAmt").value; if (AL.bt) alBtRender(AL.bt, $("alBtOut"), AL.win, btAmt("alAmt")); }; initLab();
+  $("btRun").onclick = runBT; $("alBtRun").onclick = alBtRun; try { const q = JSON.parse(localStorage.getItem("btc_albt") || "null"); if (q) for (const k in q) if ($(k)) $(k).value = q[k]; } catch(e){} $("alLev").onchange = $("alCap").onchange = alBtApply; btInitAmt("alAmt"); $("alAmt").onchange = () => { $("trdAmt").value = $("alAmt").value; if (AL.bt) alBtRender(AL.bt, $("alBtOut"), AL.win, btAmt("alAmt")); }; initLab();
   window.addEventListener("resize", () => { if (BT.res && $("t-bt").classList.contains("on")) drawBTEq(); });
   syncBT();
 }
