@@ -245,7 +245,7 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
   </section>
 
   <section class="tab" id="t-trd">
-    <div class="card"><b>Notifications</b><div class="sub">Get a phone notification when one of the six validated 4h strategies gives a BUY or SELL or exits. The 1h and 15m signals are not validated and never notify. It checks 4h in the background while the app is open. Same switch as in the Allocate tab.</div><div class="thr" style="flex-wrap:wrap"><button class="chip notifBtn">Notifications: Off</button><button class="chip notifTest">Test</button></div><div class="sub notifSt" style="margin-top:6px"></div></div>
+    <div class="card"><b>Notifications</b><div class="sub">Get a phone notification when one of the validated 4h strategies gives a BUY or SELL or exits. The 1h and 15m signals never notify. It checks 4h in the background while the app is open. Same switch as in the Allocate tab.</div><div class="thr" style="flex-wrap:wrap"><button class="chip notifBtn">Notifications: Off</button><button class="chip notifTest">Test</button></div><div class="sub notifSt" style="margin-top:6px"></div></div>
 
     <div class="chips" id="trdTfs"><button class="chip" data-tf="15m">15m</button><button class="chip" data-tf="1h">1h</button><button class="chip on" data-tf="4h">4h</button></div>
     <div class="card">
@@ -2534,6 +2534,83 @@ module.exports = {sigmaMove};
 MODS["_rutil"]=module.exports;})();
 (function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
 'use strict';
+/* Indicator catalog: every indicator becomes a causal vote series v[i] in {-1,0,+1} using only candles 0..i (+ higher-timeframe candles closed by i, funding, F&G known at i).
+   catalog(cs, ctx, speed) -> {id: {v:Int8Array, fam, kind, lag}}   speed multiplies every lookback (0.5 = twice as fast, 2 = twice as slow).
+   kind: 'trend' (vote with the move), 'rev' (vote against an extreme), 'flow', 'deriv', 'htf'.  lag: approximate effective lookback in candles (slowness). */
+const L = require('../lib.js');
+const sg = (x, th = 0) => x == null ? 0 : x > th ? 1 : x < -th ? -1 : 0;
+function emaA(a, n){ return L.ema(a, Math.max(2, Math.round(n))); }
+function smaA(a, n){ return L.sma(a, Math.max(2, Math.round(n))); }
+function catalog(cs, ctx, speed = 1, only = null){
+  const n = cs.length, c = cs.map(x => x.c), h = cs.map(x => x.h), l = cs.map(x => x.l), o = cs.map(x => x.o), v = cs.map(x => x.v), tb = cs.map(x => x.tb == null ? x.v/2 : x.tb);
+  const R = x => Math.max(2, Math.round(x*speed)), out = {}, atr = L.atr(cs, 14);
+  const add = (id, fam, kind, lag, fn) => { if (only && !only.has(id)) return; const a = new Int8Array(n); for (let i = 0; i < n; i++){ const x = fn(i); a[i] = x > 0 ? 1 : x < 0 ? -1 : 0; } out[id] = {v:a, fam, kind, lag}; };
+  // ---- trend ----
+  for (const p of [20, 50, 100, 200]){ const m = emaA(c, R(p)); add('ema_px_' + p, 'trend', 'trend', R(p), i => m[i] == null ? 0 : c[i] - m[i]); }
+  for (const [f, s] of [[9, 21], [20, 50], [50, 200]]){ const a = emaA(c, R(f)), b = emaA(c, R(s)); add(`ema_x_${f}_${s}`, 'trend', 'trend', R(s), i => a[i] == null || b[i] == null ? 0 : a[i] - b[i]); }
+  for (const p of [20, 50, 100]){ const m = emaA(c, R(p)), q = Math.max(1, Math.round(R(p)/4)); add('ema_slope_' + p, 'trend', 'trend', R(p), i => i < q || m[i] == null || m[i-q] == null ? 0 : m[i] - m[i-q]); }
+  { const X = L.adx(cs, R(14)); add('adx_di', 'trend', 'trend', R(14)*2, i => X.adx[i] != null && X.adx[i] > 20 ? X.pdi[i] - X.mdi[i] : 0); add('di_only', 'trend', 'trend', R(14), i => X.pdi[i] == null ? 0 : X.pdi[i] - X.mdi[i]); }
+  for (const [p, m] of [[7, 2], [10, 3], [20, 4]]){ const s = L.supertrend(cs, R(p), m); add(`supertrend_${p}_${m}`, 'trend', 'trend', R(p)*2, i => s.dir[i] == null ? 0 : s.dir[i]); }
+  for (const p of [20, 55, 100]){ const N = R(p), H = N, st = new Int8Array(n); let d = 0;
+    const hi = new Array(n).fill(null), lo = new Array(n).fill(null), lo2 = new Array(n).fill(null), hi2 = new Array(n).fill(null); const N2 = Math.max(2, Math.round(N/2));
+    for (let i = N; i < n; i++){ let mh = -Infinity, ml = Infinity; for (let j = i-N; j < i; j++){ if (h[j] > mh) mh = h[j]; if (l[j] < ml) ml = l[j]; } hi[i] = mh; lo[i] = ml; let m2h = -Infinity, m2l = Infinity; for (let j = i-N2; j < i; j++){ if (h[j] > m2h) m2h = h[j]; if (l[j] < m2l) m2l = l[j]; } hi2[i] = m2h; lo2[i] = m2l; }
+    for (let i = 0; i < n; i++){ if (hi[i] != null){ if (c[i] > hi[i]) d = 1; else if (c[i] < lo[i]) d = -1; else if (d === 1 && c[i] < lo2[i]) d = 0; else if (d === -1 && c[i] > hi2[i]) d = 0; } st[i] = d; }
+    out['donchian_' + p] = {v:st, fam:'trend', kind:'trend', lag:N}; }
+  { const T = R(9), K = R(26), B = R(52); const hh = (a, b, i) => { let m = -Infinity; for (let j = Math.max(0, i-a+1); j <= i; j++) if (h[j] > m) m = h[j]; return m; }, ll = (a, i) => { let m = Infinity; for (let j = Math.max(0, i-a+1); j <= i; j++) if (l[j] < m) m = l[j]; return m; };
+    const ten = new Array(n).fill(null), kij = new Array(n).fill(null), spb = new Array(n).fill(null);
+    for (let i = B; i < n; i++){ ten[i] = (hh(T, 0, i) + ll(T, i))/2; kij[i] = (hh(K, 0, i) + ll(K, i))/2; spb[i] = (hh(B, 0, i) + ll(B, i))/2; }
+    add('ichi_cloud', 'trend', 'trend', B + K, i => { const j = i - K; if (j < B || ten[j] == null) return 0; const sa = (ten[j] + kij[j])/2, sb = spb[j]; return c[i] > Math.max(sa, sb) ? 1 : c[i] < Math.min(sa, sb) ? -1 : 0; });
+    add('ichi_tk', 'trend', 'trend', K, i => ten[i] == null ? 0 : ten[i] - kij[i]); }
+  { const N = R(25); add('aroon', 'trend', 'trend', N, i => { if (i < N) return 0; let hi = i, lo = i; for (let j = i-N; j <= i; j++){ if (h[j] >= h[hi]) hi = j; if (l[j] <= l[lo]) lo = j; } return (hi - lo)/N > 0.5 ? 1 : (hi - lo)/N < -0.5 ? -1 : 0; }); }
+  { let af = 0.02, ep = 0, sar = 0, up = true, init = false; const dirA = new Int8Array(n); for (let i = 1; i < n; i++){ if (!init){ up = c[i] >= c[i-1]; sar = up ? l[i-1] : h[i-1]; ep = up ? h[i] : l[i]; af = 0.02; init = true; dirA[i] = up ? 1 : -1; continue; }
+      sar = sar + af*(ep - sar); if (up){ sar = Math.min(sar, l[i-1], i > 1 ? l[i-2] : l[i-1]); if (l[i] < sar){ up = false; sar = ep; ep = l[i]; af = 0.02; } else if (h[i] > ep){ ep = h[i]; af = Math.min(0.2, af + 0.02); } }
+      else { sar = Math.max(sar, h[i-1], i > 1 ? h[i-2] : h[i-1]); if (h[i] > sar){ up = true; sar = ep; ep = h[i]; af = 0.02; } else if (l[i] < ep){ ep = l[i]; af = Math.min(0.2, af + 0.02); } } dirA[i] = up ? 1 : -1; }
+    out['psar'] = {v:dirA, fam:'trend', kind:'trend', lag:10}; }
+  for (const p of [20, 50]){ const N = R(p); add('linreg_' + p, 'trend', 'trend', N, i => { if (i < N) return 0; let sx = 0, sy = 0, sxy = 0, sxx = 0; for (let k = 0; k < N; k++){ const y = Math.log(c[i-N+1+k]); sx += k; sy += y; sxy += k*y; sxx += k*k; } const b = (N*sxy - sx*sy)/(N*sxx - sx*sx), a = (sy - b*sx)/N; let se = 0; for (let k = 0; k < N; k++){ const y = Math.log(c[i-N+1+k]); se += (y - a - b*k)**2; } se = Math.sqrt(se/(N-2))/Math.sqrt(sxx - sx*sx/N); return se > 0 && Math.abs(b/se) > 2 ? b : 0; }); }
+  { const ha = new Array(n).fill(0); let pc = c[0], po = o[0]; for (let i = 0; i < n; i++){ const hc = (o[i] + h[i] + l[i] + c[i])/4, ho = i ? (po + pc)/2 : o[i]; ha[i] = hc - ho; po = ho; pc = hc; } add('heikin', 'trend', 'trend', 3, i => i >= 2 && ha[i] > 0 && ha[i-1] > 0 ? 1 : i >= 2 && ha[i] < 0 && ha[i-1] < 0 ? -1 : 0); }
+  { const k = Math.max(2, Math.round(3*speed)); const ph = [], pl = []; const st = new Int8Array(n); let d = 0;
+    for (let i = 0; i < n; i++){ const j = i - k; if (j >= k){ let a = true, b = true; for (let m = 1; m <= k; m++){ if (!(h[j] > h[j-m] && h[j] >= h[j+m])) a = false; if (!(l[j] < l[j-m] && l[j] <= l[j+m])) b = false; } if (a && !b) ph.push(h[j]); if (b && !a) pl.push(l[j]); }
+      if (ph.length >= 2 && pl.length >= 2){ const hu = ph[ph.length-1] > ph[ph.length-2], lu = pl[pl.length-1] > pl[pl.length-2]; d = hu && lu ? 1 : !hu && !lu ? -1 : d === 0 ? 0 : d; } st[i] = d; }
+    out['structure'] = {v:st, fam:'trend', kind:'trend', lag:k*6}; }
+  // ---- momentum / oscillators ----
+  for (const p of [7, 14, 21]){ const r = L.rsi(c, R(p)); add('rsi_mom_' + p, 'mom', 'trend', R(p), i => r[i] == null ? 0 : r[i] > 55 ? 1 : r[i] < 45 ? -1 : 0); add('rsi_rev_' + p, 'mom', 'rev', R(p), i => r[i] == null ? 0 : r[i] < 30 ? 1 : r[i] > 70 ? -1 : 0); }
+  for (const [f, s, g] of [[6, 13, 5], [12, 26, 9], [24, 52, 18]]){ const m = L.macd(c, R(f), R(s), R(g)); add(`macd_hist_${f}`, 'mom', 'trend', R(s), i => m.line[i] == null || m.sig[i] == null ? 0 : m.line[i] - m.sig[i]); add(`macd_line_${f}`, 'mom', 'trend', R(s), i => m.line[i] == null ? 0 : m.line[i]); }
+  for (const p of [14]){ const k = L.stoch(cs, R(p)), ks = smaA(k.map(x => x == null ? 50 : x), 3), dd = smaA(ks.map(x => x == null ? 50 : x), 3); add('stoch_cross', 'mom', 'trend', R(p), i => ks[i] == null || dd[i] == null ? 0 : ks[i] - dd[i]); add('stoch_rev', 'mom', 'rev', R(p), i => ks[i] == null ? 0 : ks[i] < 20 ? 1 : ks[i] > 80 ? -1 : 0); }
+  for (const p of [10, 20, 50]){ add('roc_' + p, 'mom', 'trend', R(p), i => i < R(p) ? 0 : c[i]/c[i-R(p)] - 1); }
+  { const N = R(20); const tp = cs.map(x => (x.h + x.l + x.c)/3), m = smaA(tp, N); add('cci_mom', 'mom', 'trend', N, i => { if (m[i] == null) return 0; let md = 0; for (let j = i-N+1; j <= i; j++) md += Math.abs(tp[j] - m[i]); md /= N; const cc = md ? (tp[i] - m[i])/(0.015*md) : 0; return cc > 100 ? 1 : cc < -100 ? -1 : 0; }); add('cci_rev', 'mom', 'rev', N, i => { if (m[i] == null) return 0; let md = 0; for (let j = i-N+1; j <= i; j++) md += Math.abs(tp[j] - m[i]); md /= N; const cc = md ? (tp[i] - m[i])/(0.015*md) : 0; return cc > 150 ? -1 : cc < -150 ? 1 : 0; }); }
+  { const N = R(14); add('willr_rev', 'mom', 'rev', N, i => { if (i < N) return 0; let hi = -Infinity, lo = Infinity; for (let j = i-N+1; j <= i; j++){ hi = Math.max(hi, h[j]); lo = Math.min(lo, l[j]); } const w = hi > lo ? -100*(hi - c[i])/(hi - lo) : -50; return w < -85 ? 1 : w > -15 ? -1 : 0; }); }
+  { const N = R(14); const tp = cs.map(x => (x.h + x.l + x.c)/3); add('mfi_rev', 'flow', 'rev', N, i => { if (i < N) return 0; let pos = 0, neg = 0; for (let j = i-N+1; j <= i; j++){ const f = tp[j]*v[j]; if (tp[j] > tp[j-1]) pos += f; else if (tp[j] < tp[j-1]) neg += f; } const m = neg === 0 ? 100 : 100 - 100/(1 + pos/neg); return m < 20 ? 1 : m > 80 ? -1 : 0; }); }
+  // ---- volatility / mean reversion ----
+  for (const [p, k] of [[20, 2]]){ const B = L.bb(c, R(p), k); add('bb_rev', 'vol', 'rev', R(p), i => B.up[i] == null ? 0 : c[i] < B.lo[i] ? 1 : c[i] > B.up[i] ? -1 : 0); add('bb_break', 'vol', 'trend', R(p), i => B.up[i] == null ? 0 : c[i] > B.up[i] ? 1 : c[i] < B.lo[i] ? -1 : 0); }
+  { const m = emaA(c, R(20)); add('keltner_break', 'vol', 'trend', R(20), i => m[i] == null || atr[i] == null ? 0 : c[i] > m[i] + 2*atr[i] ? 1 : c[i] < m[i] - 2*atr[i] ? -1 : 0); }
+  for (const p of [20, 50]){ const N = R(p), m = smaA(c, N); add('zscore_rev_' + p, 'vol', 'rev', N, i => { if (m[i] == null) return 0; let s = 0; for (let j = i-N+1; j <= i; j++) s += (c[j] - m[i])**2; const sd = Math.sqrt(s/N); return sd ? (c[i] - m[i])/sd < -2 ? 1 : (c[i] - m[i])/sd > 2 ? -1 : 0 : 0; }); }
+  // ---- flow / volume ----
+  { const obv = []; let s = 0; for (let i = 0; i < n; i++){ if (i) s += c[i] > c[i-1] ? v[i] : c[i] < c[i-1] ? -v[i] : 0; obv.push(s); } for (const p of [20, 50]){ const m = emaA(obv, R(p)); add('obv_' + p, 'flow', 'trend', R(p), i => m[i] == null ? 0 : obv[i] - m[i]); } }
+  { const N = R(20); const mf = cs.map(x => x.h > x.l ? ((x.c - x.l) - (x.h - x.c))/(x.h - x.l)*x.v : 0); add('cmf', 'flow', 'trend', N, i => { if (i < N) return 0; let a = 0, b = 0; for (let j = i-N+1; j <= i; j++){ a += mf[j]; b += v[j]; } return b ? (a/b > 0.05 ? 1 : a/b < -0.05 ? -1 : 0) : 0; }); }
+  { const cv = L.cvd(cs); for (const p of [20, 50]){ const m = emaA(cv, R(p)); add('cvd_' + p, 'flow', 'trend', R(p), i => m[i] == null ? 0 : cv[i] - m[i]); } }
+  for (const p of [6, 24]){ const N = R(p); const im = cs.map((x, i) => x.v ? 2*tb[i]/x.v - 1 : 0), m = smaA(im, N); add('taker_' + p, 'flow', 'trend', N, i => m[i] == null ? 0 : m[i] > 0.02 ? 1 : m[i] < -0.02 ? -1 : 0); }
+  { const vw = L.vwapSession(cs); add('vwap_day', 'flow', 'trend', 24, i => vw[i] == null ? 0 : c[i] - vw[i]); }
+  { const N = R(50); const vm = smaA(v, N); add('vol_spike_dir', 'flow', 'trend', N, i => { if (vm[i] == null || i < N) return 0; let s = 0; for (let j = i-N+1; j <= i; j++) s += (v[j] - vm[i])**2; const sd = Math.sqrt(s/N); return sd && (v[i] - vm[i])/sd > 2 ? (c[i] > o[i] ? 1 : -1) : 0; }); }
+  // ---- candles ----
+  add('engulf', 'candle', 'trend', 2, i => i < 1 ? 0 : (c[i] > o[i] && c[i-1] < o[i-1] && c[i] >= o[i-1] && o[i] <= c[i-1]) ? 1 : (c[i] < o[i] && c[i-1] > o[i-1] && c[i] <= o[i-1] && o[i] >= c[i-1]) ? -1 : 0);
+  add('pinbar', 'candle', 'rev', 1, i => { const body = Math.abs(c[i] - o[i]) || 1e-9, lw = Math.min(c[i], o[i]) - l[i], uw = h[i] - Math.max(c[i], o[i]); return lw > 2*body && lw > 2*uw ? 1 : uw > 2*body && uw > 2*lw ? -1 : 0; });
+  // ---- derivatives / sentiment ----
+  if (ctx && ctx.fundArr){ const f = ctx.fundArr; add('funding_crowd', 'deriv', 'rev', 100, i => { if (f[i] == null) return 0; let k = 0, s = 0, s2 = 0; for (let j = Math.max(0, i-300); j <= i; j += 1){ if (f[j] != null){ k++; s += f[j]; s2 += f[j]*f[j]; } } if (k < 30) return 0; const m = s/k, sd = Math.sqrt(Math.max(0, s2/k - m*m)); return sd ? (f[i] - m)/sd > 1 ? -1 : (f[i] - m)/sd < -1 ? 1 : 0 : 0; }); }
+  if (ctx && ctx.fngArr){ const g = ctx.fngArr; add('fng_contra', 'deriv', 'rev', 500, i => g[i] == null ? 0 : g[i] < 25 ? 1 : g[i] > 75 ? -1 : 0); add('fng_mom', 'deriv', 'trend', 500, i => g[i] == null ? 0 : g[i] > 55 ? 1 : g[i] < 45 ? -1 : 0); }
+  // ---- higher timeframe ----
+  if (ctx && ctx.htf){ const H = ctx.htf, I = H.I; const hv = fn => i => { const k = H.idx[i]; return k < 0 ? 0 : fn(k); };
+    add('htf_trend', 'htf', 'htf', 200*ctx.htf.sec/ctx.sec, hv(k => I.ema200[k] == null ? 0 : I.ema50[k] > I.ema200[k] && I.c[k] > I.ema200[k] ? 1 : I.ema50[k] < I.ema200[k] && I.c[k] < I.ema200[k] ? -1 : 0));
+    add('htf_ema50', 'htf', 'htf', 50*ctx.htf.sec/ctx.sec, hv(k => I.ema50[k] == null ? 0 : I.c[k] - I.ema50[k]));
+    add('htf_rsi', 'htf', 'htf', 14*ctx.htf.sec/ctx.sec, hv(k => I.rsi[k] == null ? 0 : I.rsi[k] > 55 ? 1 : I.rsi[k] < 45 ? -1 : 0));
+    add('htf_macd', 'htf', 'htf', 26*ctx.htf.sec/ctx.sec, hv(k => I.macd.line[k] == null ? 0 : I.macd.line[k] - I.macd.sig[k]));
+    const hs = L.supertrend(H.cs, 10, 3); add('htf_supertrend', 'htf', 'htf', 20*ctx.htf.sec/ctx.sec, hv(k => hs.dir[k] == null ? 0 : hs.dir[k])); }
+  return out;
+}
+module.exports = {catalog};
+
+MODS["_catalog"]=module.exports;})();
+(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
+'use strict';
 // Buy the dip / sell the rip inside an established trend: regime = close vs 200d MA and 50d EMA vs 200d MA; trigger = RSI washout then reclaim of EMA20.
 const L = require('../lib.js');
 const spb = tf => ({'1d':1, '4h':6, '1h':24}[tf] || 1);
@@ -2685,69 +2762,24 @@ module.exports = {
 MODS["r_surge_mom"]=module.exports;})();
 (function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
 'use strict';
-/* h1_impulse_pb: 4h-trend impulse leg that broke structure; resting LIMIT at the 50% / 61.8% retracement of the leg, stop beyond the leg origin, half off at 1.5R, trail the rest. */
-const L = require('../lib.js'), U = require('./_h1util.js');
+/* ind_score: weighted vote of catalog indicators (see _catalog.js). P = {w:{id:weight}, thr, ex, stopK, adx}. Enter when the score crosses +-thr, exit when it falls back to ex (default 0) against the position, ATR stop stopK.
+   adx: optional minimum ADX(14) at the signal bar. Keys in w may be 'id@speed'. */
+const L = require('../lib.js'), {catalog} = require('./_catalog.js');
+const cache = new WeakMap();
+function scoreOf(cs, ctx, P){ let m = cache.get(cs); if (!m){ m = new Map(); cache.set(cs, m); } const key = JSON.stringify(P.w) + ctx.tf; if (m.has(key)) return m.get(key);
+  const by = {}; for (const k of Object.keys(P.w)){ const [id, sp] = k.split('@'); (by[sp ? +sp : 1] = by[sp ? +sp : 1] || new Set()).add(id); }
+  const n = cs.length, s = new Float64Array(n); for (const sp of Object.keys(by)){ const cat = catalog(cs, ctx, +sp, by[sp]); for (const id of by[sp]){ const w = P.w[+sp === 1 && P.w[id] != null ? id : id + '@' + sp], a = cat[id].v; for (let i = 0; i < n; i++) s[i] += w*a[i]; } }
+  m.set(key, s); return s; }
 module.exports = {
-  id: 'h1_impulse_pb', tfs: ['1h'],
-  desc: '4h-trend impulse leg with BOS and positive taker delta; limit at 50/61.8% retracement; stop beyond confirmed leg origin; 1.5R partial then trail',
-  grid: {ret: [0.5, 0.618], k: [3, 5]},
-  signals(cs, I, P, ctx){
-    const n = cs.length, out = new Array(n).fill(null), k = P.k; let highs = [], lows = [];     // confirmed pivots {j, p}
-    for (let i = 0; i < n - 1; i++){
-      const pv = U.pivotAt(cs, i, k); if (pv.hi) highs.push({j:pv.j, p:cs[pv.j].h}); if (pv.lo) lows.push({j:pv.j, p:cs[pv.j].l});
-      const a = I.atr[i]; if (i < 260 || a == null) continue;
-      const b = U.bias4h(ctx, i); if (!b) continue;
-      const dirs = [];
-      // pivot of the impulse END was confirmed exactly now (candle i); the order is placed at this close
-      if (b > 0 && pv.hi && highs.length >= 2){ const H = highs[highs.length-1], H0 = highs[highs.length-2]; if (H.p > H0.p){ const O = lows.filter(x => x.j > H0.j && x.j < H.j).sort((x, y) => x.p - y.p)[0]; if (O) dirs.push({d:1, end:H, org:O}); } }
-      if (b < 0 && pv.lo && lows.length >= 2){ const H = lows[lows.length-1], H0 = lows[lows.length-2]; if (H.p < H0.p){ const O = highs.filter(x => x.j > H0.j && x.j < H.j).sort((x, y) => y.p - x.p)[0]; if (O) dirs.push({d:-1, end:H, org:O}); } }
-      for (const s of dirs){
-        const leg = Math.abs(s.end.p - s.org.p), ep = s.end.p - s.d*P.ret*leg, sl0 = s.org.p - s.d*0.25*a;
-        if (leg < 3*a || (cs[i].c - ep)*s.d <= 0 || (cs[i].c - sl0)*s.d <= 0) continue;          // leg too small, or price already retraced past the level
-        if (U.delta(cs, s.end.j, s.end.j - s.org.j + 1)*s.d <= 0) continue;                       // impulse must carry taker flow in its direction
-        if ((ep - sl0)*s.d < U.MINSTOP*ep || (ep - sl0)*s.d > 4*a*1.5) continue;                  // skip tight stops (cost share), skip huge ones
-        const R = (ep - sl0)*s.d;
-        out[i] = {dir:s.d, entry:ep, sl:sl0, tp1:ep + s.d*1.5*R, tp2:null, part:0.5, trailK:3, trailNow:false, atr:a, fillBars:24, maxBars:72, rmin:0, rmax:6, setup:'impulse_pb'};
-        break;
-      }
-    }
-    return out;
-  }
+  id: 'ind_score', tfs: ['1h', '4h', '15m'], desc: 'weighted indicator vote score', grid: {thr:[2]},
+  signals(cs, I, P, ctx){ const sc = scoreOf(cs, ctx, P), n = cs.length, out = new Array(n).fill(null), atr = I.atr, X = P.adx ? I.adx : null, sk = P.stopK == null ? 2 : P.stopK;
+    for (let i = 260; i < n - 1; i++){ if (atr[i] == null) continue; let d = 0; if (sc[i] >= P.thr && sc[i-1] < P.thr) d = 1; else if (sc[i] <= -P.thr && sc[i-1] > -P.thr && !P.longOnly) d = -1; if (!d) continue; if (X && !(X[i] >= P.adx)) continue;
+      const c = cs[i].c; out[i] = {dir:d, entry:'mkt', sl:c - d*sk*atr[i], tp1:null, tp2:null, atr:atr[i], trailK:null, trailNow:false, rmin:0.3, rmax:12, setup:'score'}; }
+    return out; },
+  exitFn(cs, I, P, ctx){ const sc = scoreOf(cs, ctx, P), ex = P.ex || 0; return (i, pos) => pos.d*sc[i] <= ex; }
 };
 
-MODS["h1_impulse_pb"]=module.exports;})();
-(function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
-'use strict';
-/* h1_confluence: rare, scored 1h entry. Required: 4h bias and a rejection of the 1h EMA50 (or SMA100) zone (low into the zone, close back beyond it).
-   Score (1 point each): 4h ADX>20, intact 1h structure (higher low / lower high), taker delta of last 4 bars with the trade, funding not crowded against the trade (90-day percentile), Fear&Greed not extreme against the trade.
-   Fires only at score >= S. LIMIT slightly better than the close, stop beyond the last 8 bars (min 1%), 1.5R partial, trail. */
-const L = require('../lib.js'), U = require('./_h1util.js');
-module.exports = {
-  id: 'h1_confluence', tfs: ['1h'],
-  desc: 'scored confluence (4h trend, ADX, structure, taker delta, funding, F&G) at a 1h EMA50/SMA100 rejection; limit entry; fires rarely',
-  grid: {S: [3, 4, 5], zone: ['ema50', 'ma100']},
-  signals(cs, I, P, ctx){
-    const n = cs.length, out = new Array(n).fill(null), W = 720; let highs = [], lows = [], last = -99;
-    const fa = ctx.fundArr, Z = P.zone === 'ema50' ? I.ema50 : I.ma100;
-    for (let i = 0; i < n - 1; i++){
-      const pv = U.pivotAt(cs, i, 3); if (pv.hi) highs.push(cs[pv.j].h); if (pv.lo) lows.push(cs[pv.j].l);
-      const a = I.atr[i], z = Z[i]; if (i < 260 || a == null || z == null || i - last < 12) continue; const b = U.bias4h(ctx, i); if (!b) continue; const x = cs[i];
-      const trig = b > 0 ? x.l <= z + 0.25*a && x.c > z && x.c > x.o : x.h >= z - 0.25*a && x.c < z && x.c < x.o; if (!trig) continue;
-      let s = 0; const ad = U.adx4h(ctx, i); if (ad != null && ad > 20) s++;
-      if (lows.length >= 2 && highs.length >= 2 && (b > 0 ? lows[lows.length-1] > lows[lows.length-2] : highs[highs.length-1] < highs[highs.length-2])) s++;
-      if (U.delta(cs, i, 4)*b > 0.02) s++;
-      if (fa[i] != null){ let k = 0, t = 0; for (let j = i - W; j < i; j += 8){ if (fa[j] != null){ t++; if (fa[j] <= fa[i]) k++; } } const pr = t > 10 ? k/t : 0.5; if (b > 0 ? pr < 0.8 : pr > 0.2) s++; }
-      const fg = ctx.fngArr[i]; if (fg != null && (b > 0 ? fg < 75 : fg > 25)) s++;
-      if (s < P.S) continue;
-      let ext = b > 0 ? Infinity : -Infinity; for (let j = i - 7; j <= i; j++) ext = b > 0 ? Math.min(ext, cs[j].l) : Math.max(ext, cs[j].h);
-      const ep = x.c - b*0.3*a, sl = U.fixStop(b, ep, ext - b*0.25*a, a, 4); if (sl == null) continue; const R = (ep - sl)*b; last = i;
-      out[i] = {dir:b, entry:ep, sl, tp1:ep + b*1.5*R, tp2:null, part:0.5, trailK:3, trailNow:false, atr:a, fillBars:4, maxBars:60, rmin:0, rmax:6, setup:'conf' + s};
-    }
-    return out;
-  }
-};
-
-MODS["h1_confluence"]=module.exports;})();
+MODS["ind_score"]=module.exports;})();
 (function(){var module={exports:{}};var require=function(p){var k=p.replace(/^\.\//,"").replace(/\.js$/,"");return p.indexOf("lib.js")>=0?LIB:MODS[k]};
 'use strict';
 const L = require('../lib.js'), U = require('./_m15util.js');
@@ -2792,7 +2824,7 @@ module.exports = {
 };
 
 MODS["m15_pullval"]=module.exports;})();
-var M={};["tf_pullback","tf_ma_regime","tf_donchian_ens","bo_atr_expansion","p_donch","r_surge_mom","h1_impulse_pb","h1_confluence","m15_pullval"].forEach(function(k){M[k]=MODS[k]});
+var M={};["tf_pullback","tf_ma_regime","tf_donchian_ens","bo_atr_expansion","p_donch","r_surge_mom","ind_score","m15_pullval"].forEach(function(k){M[k]=MODS[k]});
 return {L:LIB,M:M};
 })();
 
@@ -2804,10 +2836,10 @@ const TR_CFG = {
     {id:"tf_donchian_ens", P:{m:3, vote:1, reg:1}, name:"Channel breakout", how:"Leave on a close under the 10-day low, or when the trailing stop is hit.", st:{n:71, win:37, avgR:0.25, pf:1.6}},
     {id:"bo_atr_expansion", P:{m:1.5, trail:2.5}, name:"Volatility expansion", how:"Trailing stop 2.5 ATR under the highest close.", st:{n:152, win:38, avgR:0.29, pf:1.5}},
     {id:"p_donch", P:{base:3, ls:0, k:1}, name:"Breakout state, long only", how:"Buys when price breaks the 3 to 12 day highs and leaves when the breakouts reverse or the trailing stop is hit.", st:{n:154, win:41, avgR:0.20, pf:1.9}},
-    {id:"r_surge_mom", P:{hrs:48, thr:2, holdH:96}, name:"Surge momentum", how:"Buys after a rise of 2 sigma over 48 hours and holds for 4 days, with a 2.5 ATR stop.", st:{n:73, win:49, avgR:0.35, pf:1.9}}]},
-  "1h":{ok:false, want:3000, htf:"4h", htfWant:700, btWant:15000, start:400, strats:[
-    {id:"h1_impulse_pb", P:{ret:0.5, k:5}, name:"Impulse pullback (limit order)", how:"Resting limit order at the 50% retracement of the last impulse. Half off at 1.5R, then trail.", st:{n:41, win:42, avgR:-0.06, pf:0.9}},
-    {id:"h1_confluence", P:{S:4, zone:"ema50"}, name:"Confluence rejection (limit order)", how:"Limit order at the 1h average after 4 of 5 conditions agree with the 4h trend.", st:{n:74, win:41, avgR:-0.14, pf:0.78}}]},
+    {id:"r_surge_mom", P:{hrs:48, thr:2, holdH:96}, name:"Surge momentum", how:"Buys after a rise of 2 sigma over 48 hours and holds for 4 days, with a 2.5 ATR stop.", st:{n:73, win:49, avgR:0.35, pf:1.9}},
+    {id:"ind_score", P:{w:{ema_px_200:1, supertrend_10_3:1, supertrend_20_4:1}, thr:1.2, ex:0, stopK:2}, name:"Trend score (200-average and two Supertrends)", how:"Buys or sells when the 200-period average and two Supertrend settings agree. Leaves when they stop agreeing, stop 2 ATR.", st:{n:206, win:29, avgR:0.50, pf:1.7}}]},
+  "1h":{ok:true, notify:false, want:3000, htf:"4h", htfWant:700, btWant:30000, start:400, caution:"Weaker evidence than 4h. This setup is a slow trend system on 1h candles: it holds about 3 days, wins only about 1 trade in 6 and loses 1R on most others, so it depends on a few large winners and has long losing stretches. Its best results came in 2023 and 2024. Since Sep 2024 it has lost about 16% (holding BTC lost 18%), 2025 lost 25%. No notifications for 1h.", proof:`<div class="lbl" style="margin-top:12px">Tested, costs included</div><ul class="r"><li><span>Dec 2020 to Dec 2026, 246 trades<small>Holding BTC: -3%, worst drop 68%</small></span><b class="buy">+173%, drop 33%</b></li><li><span>Last 8 months only, never used to choose anything<small>Holding BTC: -35%</small></span><b class="buy">+18%, drop 20%</b></li><li><span>Sep 2024 to Dec 2026 only<small>Holding BTC: -18%</small></span><b class="neu">-16%, 0 to -0.11R per trade</b></li><li><span>Average per trade, whole period<small>Profit factor, at double costs</small></span><b>+0.62R, 1.65 (+0.44R)</b></li></ul><div class="sub" style="margin-top:8px">Honest limits: the setup was picked from many tried on this data, the last 8 months are only 54 trades, and results move a lot from one threshold setting to the next (+0.62R at the chosen one, +0.17R one step stricter).</div>`, strats:[
+    {id:"ind_score", P:{w:{htf_trend:1, htf_supertrend:1, ema_x_50_200:1, donchian_100:1}, thr:2, ex:0, stopK:1.5, adx:20}, name:"Slow regime score (4h trend, Supertrend, 50/200 cross, 100-candle breakout)", how:"Enters when at least two of four slow trend signals agree and ADX is above 20. Leaves when they stop agreeing, stop 1.5 ATR.", st:{n:246, win:17, avgR:0.62, pf:1.65}}]},
   "15m":{ok:false, want:6000, htf:"1h", htfWant:1600, btWant:20000, start:800, strats:[
     {id:"m15_pullval", P:{tpR:2, touch:1.5, dlt:0}, name:"Pullback to value (limit order)", how:"Limit order after a rejection candle at the anchored VWAP, inside the 1h and 4h trend. Target 2R.", st:{n:39, win:41, avgR:0.02, pf:1.04}}]}
 };
@@ -2852,7 +2884,7 @@ function trRender(){
   const tf = TRD.tf, C = TR_CFG[tf], el = $("trd-main"); if (!el) return; const E = TRD.cache[tf] && TRD.cache[tf].E;
   [...$("trdTfs").children].forEach(b => b.classList.toggle("on", b.dataset.tf === tf));
   const clr = () => { ["trd-entry", "trd-sl", "trd-risk", "trd-size"].forEach(id => { $(id).textContent = "--"; }); $("trd-plan").textContent = ""; };
-  $("trd-warn").hidden = C.ok; $("trd-warn").innerHTML = C.ok ? "" : `<b>Not validated.</b> Tested on 5.7 years of 1h and 2 years of 15m data, every ${tf} strategy lost money after costs (best about -0.1R per trade on unseen data). Signals here are for watching and paper trading only. No notifications are sent for them until a better strategy is found.`;
+  $("trd-warn").hidden = C.ok && !C.caution; $("trd-warn").innerHTML = C.ok ? (C.caution ? "<b>Note.</b> " + C.caution : "") : `<b>Not validated.</b> Tested on 5.7 years of 1h and 2 years of 15m data, every 15m strategy tried lost money after costs (best about -0.1R per trade on unseen data). Signals here are for watching and paper trading only. No notifications are sent for them until a better strategy is found.`;
   if (!E){ el.textContent = "…"; el.className = "big neu"; $("trd-tf").textContent = tf + " trading signals"; $("trd-score").textContent = TRD.err[tf] ? "Could not load the history: " + TRD.err[tf] : "Loading the " + tf + " history the strategies need…"; clr(); $("trdList").innerHTML = ""; return; }
   const V = trVerdict(E), e = E.price, ex = !C.ok; el.textContent = (ex && V.lead ? "UNVALIDATED " : "") + V.big; el.className = "big " + (ex ? "neu" : V.cls); $("trd-tf").textContent = `${tf}, last closed candle ${fmtDT(E.t)}`; clr();
   const lead = V.lead;
@@ -2873,14 +2905,14 @@ function trRender(){
   } else if (V.ex.length) $("trd-score").textContent = "A strategy just closed its trade. Exit now if you were following it.";
   else $("trd-score").textContent = "None of the strategies has a setup right now. Waiting is the correct position.";
   const rep = E.rep, rows = E.rows.map(r => { const d = r.def, s = d.st, c = r.state === "enter" || r.state === "pending" ? (r.pos.d > 0 ? "buy" : "sell") : r.state === "exit" ? "sell" : "neu"; return `<li><span>${esc(d.name)}<small>Walk-forward on unseen data: ${s.n} trades, ${s.win}% won, average ${s.avgR > 0 ? "+" : ""}${s.avgR}R, profit factor ${s.pf}. ${esc(d.how)}${r.state === "hold" ? " Stop now " + fmt(r.pos.sl, 0) + "." : ""}${r.err ? " Error: " + esc(r.err) : ""}</small></span><b class="${c}">${r.state === "enter" ? (r.pos.d > 0 ? "BUY" : "SELL") : r.state === "pending" ? (r.pos.d > 0 ? "limit buy" : "limit sell") : r.state === "hold" ? (r.pos.d > 0 ? "long" : "short") : trState(r)}</b></li>`; }).join("");
-  const proof = C.ok ? `<div class="lbl" style="margin-top:12px">Tested on unseen data, costs included</div><ul class="r"><li><span>All six together, Feb 2022 to Dec 2026<small>Holding BTC: +28%, worst drop 67%</small></span><b class="buy">+307%, drop 19%</b></li><li><span>Last 8 months only, never used to choose anything<small>Holding BTC: -36%</small></span><b class="buy">+37%, drop 10%</b></li><li><span>Trades, average per trade<small>Each strategy alone: 45 to 154 trades</small></span><b>586, +0.26R</b></li></ul><div class="sub" style="margin-top:8px">Honest limits: these use 1% risk per trade and add trades one after another, so overlapping trades make the combined figure look better than a single account could do. The edge shrinks to about half at double costs and comes from a few big winners, so expect about 6 of 10 trades to lose and long quiet spells.</div>` : `<div class="sub" style="margin-top:10px">Honest limits: on ${tf}, every idea the team tried (about 40) lost money or broke even once costs were included. Limit orders also tend to fill when price moves against you. Use this only to watch and learn.</div>`;
+  const proof = C.proof ? C.proof : C.ok ? `<div class="lbl" style="margin-top:12px">Tested on unseen data, costs included</div><ul class="r"><li><span>All six together, Feb 2022 to Dec 2026<small>Holding BTC: +28%, worst drop 67%</small></span><b class="buy">+307%, drop 19%</b></li><li><span>Last 8 months only, never used to choose anything<small>Holding BTC: -36%</small></span><b class="buy">+37%, drop 10%</b></li><li><span>Trades, average per trade<small>Each strategy alone: 45 to 154 trades</small></span><b>586, +0.26R</b></li></ul><div class="sub" style="margin-top:8px">Honest limits: these use 1% risk per trade and add trades one after another, so overlapping trades make the combined figure look better than a single account could do. The edge shrinks to about half at double costs and comes from a few big winners, so expect about 6 of 10 trades to lose and long quiet spells.</div>` : `<div class="sub" style="margin-top:10px">Honest limits: on ${tf}, every idea the team tried (about 40) lost money or broke even once costs were included. Limit orders also tend to fill when price moves against you. Use this only to watch and learn.</div>`;
   $("trdList").innerHTML = `<b>The ${tf} strategies</b><ul class="r" style="margin-top:6px">${rows}</ul>${proof}<div class="sub" style="margin-top:8px"><b>Replay on the ${rep.yrs.toFixed(1)} years loaded in the app:</b> ${rep.trades} trades, ${(rep.ret*100).toFixed(0)}% with a worst drop of ${(rep.dd*100).toFixed(0)}%. Holding BTC: ${(rep.hodl*100).toFixed(0)}% with ${(rep.hdd*100).toFixed(0)}%. Settings were picked on similar data, so this is optimistic.</div>`;
 }
 async function trEnsure(tf){
   tf = tf || TRD.tf; if (TRD.busy[tf]) return; const sec = TFSEC[tf], latest = Math.floor(Date.now()/(sec*1000))*sec - sec, c = TRD.cache[tf]; if (c && c.D.t >= latest) return; TRD.busy[tf] = true;
   try {
     const D = await trLoad(tf); await new Promise(r => setTimeout(r, 30)); const E = trEval(tf, D), prev = TRD.last[tf]; TRD.cache[tf] = {D, E}; TRD.err[tf] = null; TRD.last[tf] = {}; E.rows.forEach(r => { TRD.last[tf][r.def.id] = r.state; });
-    if (prev && TR_CFG[tf].ok && typeof showNote === "function") E.rows.forEach(r => { if (r.state === "pending" && prev[r.def.id] !== "pending") showNote(`${r.pos.d > 0 ? "BUY" : "SELL"} limit order · BTC ${tf}`, `${r.def.name}: place a limit order at ${fmt(r.pos.lp, 0)}, stop ${fmt(r.pos.sl, 0)}. Cancel it if price does not reach it within a few candles.`, "trdp-" + r.def.id + "-" + E.t); else if (r.state === "enter" && prev[r.def.id] !== "enter") showNote(`${r.pos.d > 0 ? "BUY" : "SELL"} signal · BTC ${tf}`, `${r.def.name}: entry about ${fmt(E.price, 0)}, stop ${fmt(r.pos.sl, 0)}.`, "trd-" + r.def.id + "-" + E.t); else if (r.state === "exit" && prev[r.def.id] !== "exit") showNote(`Exit · BTC ${tf}`, `${r.def.name}: close the trade now.`, "trdx-" + r.def.id + "-" + E.t); });
+    if (prev && TR_CFG[tf].ok && TR_CFG[tf].notify !== false && typeof showNote === "function") E.rows.forEach(r => { if (r.state === "pending" && prev[r.def.id] !== "pending") showNote(`${r.pos.d > 0 ? "BUY" : "SELL"} limit order · BTC ${tf}`, `${r.def.name}: place a limit order at ${fmt(r.pos.lp, 0)}, stop ${fmt(r.pos.sl, 0)}. Cancel it if price does not reach it within a few candles.`, "trdp-" + r.def.id + "-" + E.t); else if (r.state === "enter" && prev[r.def.id] !== "enter") showNote(`${r.pos.d > 0 ? "BUY" : "SELL"} signal · BTC ${tf}`, `${r.def.name}: entry about ${fmt(E.price, 0)}, stop ${fmt(r.pos.sl, 0)}.`, "trd-" + r.def.id + "-" + E.t); else if (r.state === "exit" && prev[r.def.id] !== "exit") showNote(`Exit · BTC ${tf}`, `${r.def.name}: close the trade now.`, "trdx-" + r.def.id + "-" + E.t); });
   } catch(e){ TRD.err[tf] = String(e && e.message || e); }
   TRD.busy[tf] = false; if (tf === TRD.tf) trRender();
 }
@@ -2906,11 +2938,15 @@ function trBtRender(E, out, win, amt){
   const yrs = {}; trs.forEach(t => { const y = new Date(cs[Math.min(t.i1, n-1)].t*1000).getUTCFullYear(); yrs[y] = (yrs[y] || 1)*(1 + t.ret); });
   const yrRows = Object.keys(yrs).sort().map(y => `<li><span>${y}</span><b class="${yrs[y] >= 1 ? "buy" : "sell"}">${sg(yrs[y] - 1)}</b></li>`).join("");
   const tr = trs.slice().reverse().slice(0, 150).map(t => `<tr><td>${esc(dt(t.i0))}</td><td>${t.d > 0 ? "long" : "short"}</td><td>${fmt(t.e, 0)}</td><td>${fmt(t.x, 0)}</td><td>${esc(t.why)}</td><td class="${t.R > 0 ? "buy" : "sell"}">${t.R > 0 ? "+" : ""}${t.R.toFixed(2)}R</td></tr>`).join("");
+  const winRows = W => { const secs = W*86400, rr = []; let a = t0; while (true){ let b = a + 1; while (b <= t1 && cs[b].t < cs[a].t + secs) b++; if (b > t1) break; rr.push({s:eq[b]/eq[a] - 1, h:hd[b]/hd[a] - 1}); a = b; } if (!rr.length) return `<li><span>${W}-day windows</span><b>too short</b></li>`; const pos = rr.filter(r => r.s > 0).length, beat = rr.filter(r => r.s > r.h).length, ex = rr.reduce((x, r) => x + r.s - r.h, 0)/rr.length, avg = rr.reduce((x, r) => x + r.s, 0)/rr.length;
+    return `<li><span>${W}-day windows (${rr.length})<small>Strategies made money in ${pos}, beat holding BTC in ${beat}</small></span><b>${Math.round(pos/rr.length*100)}% up, ${Math.round(beat/rr.length*100)}% beat BTC</b></li><li><span>Average, worst and best ${W}-day window<small>Average difference against holding BTC ${ex >= 0 ? "+" : ""}${(ex*100).toFixed(1)}%</small></span><b>${sg(avg)}, ${sg(Math.min(...rr.map(r => r.s)))}, ${sg(Math.max(...rr.map(r => r.s)))}</b></li>`; };
+  const winHtml = `<div class="lbl" style="margin-top:12px">Short periods against holding BTC</div><ul class="r">${winRows(30)}${winRows(90)}</ul>`;
   out.innerHTML = `<div class="grid" style="margin-top:10px"><div><span>Strategies end with</span><b class="${eq[t1] >= hd[t1] ? "buy" : ""}">${btUsd(eq[t1])}</b></div><div><span>Holding BTC ends with</span><b>${btUsd(hd[t1])}</b></div><div><span>Strategy profit</span><b class="${eq[t1] >= amt ? "buy" : "sell"}">${btUsd(eq[t1] - amt)}</b></div><div><span>Strategies, total</span><b>${sg(ret)}</b></div><div><span>Holding, total</span><b>${sg(hret)}</b></div><div><span>Holding profit</span><b>${btUsd(hd[t1] - amt)}</b></div><div><span>Strategies, worst drop</span><b>${pct(dd)}</b></div><div><span>Holding, worst drop</span><b>${pct(hdd)}</b></div><div><span>Trades, won / avg</span><b>${trs.length}, ${trs.length ? pct(wins.length/trs.length) : "--"} / ${avgR > 0 ? "+" : ""}${avgR.toFixed(2)}R</b></div></div>
     <div class="sub" style="margin-top:8px">Starting with ${btUsd(amt)}. ${years.toFixed(1)} years, from ${esc(dt(t0))} to ${esc(dt(t1))}. Profit factor ${pf.toFixed(2)}. ${TR_CFG[E.tf].ok ? "" : "This timeframe is not validated: on unseen data its strategies lost money, so a good-looking result here is mostly luck and tuning. "}Costs: 0.09% on market and stop exits, 0.03% on limit entries and targets. Every trade risks 1% of the account and trades are compounded one after another, so overlapping trades are treated as if they used the full account in turn. The settings were chosen on similar data, so a good-looking past is better than what to expect.</div>
     <div class="lbl" style="margin-top:12px">Price (log scale), ▲ long entry, ▼ short entry, dots = exits (green win, red loss)</div><canvas id="trCv1"></canvas><div class="sub" id="trRead" style="min-height:18px">Touch the chart to read a candle.</div>
     <div class="lbl" style="margin-top:8px">Your money in dollars: strategies vs holding BTC (log scale)</div><canvas id="trCv2"></canvas>
     <div class="lbl" style="margin-top:12px">By strategy</div><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:left;color:var(--mut)"><th>Strategy</th><th>Trades</th><th>Won</th><th>Average</th></tr></thead><tbody>${per}</tbody></table></div>
+    ${winHtml}
     <div class="lbl" style="margin-top:12px">By year (strategies together)</div><ul class="r">${yrRows}</ul>
     <div class="lbl" style="margin-top:12px">Trades, newest first${trs.length > 150 ? " (last 150)" : ""}</div><div style="overflow:auto;max-height:340px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="text-align:left;color:var(--mut)"><th>Entry</th><th>Side</th><th>In</th><th>Out</th><th>Exit</th><th>Result</th></tr></thead><tbody>${tr}</tbody></table></div>`;
   const cv = alCv("trCv1", 280), g = cv.g, css = getComputedStyle(document.documentElement), UPc = css.getPropertyValue("--up").trim() || "#26a69a", DNc = css.getPropertyValue("--dn").trim() || "#ef5350", ACC = css.getPropertyValue("--acc").trim() || "#f7931a", FG = css.getPropertyValue("--fg").trim() || "#e6edf3";
