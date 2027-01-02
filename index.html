@@ -204,9 +204,7 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
     </div>
     <div hidden><span id="engTf"></span><div id="engSw"></div></div>
     <div class="card" id="edgeCard"><b>Edge engine</b><div class="sub">Loading…</div></div>
-    <div class="card" id="alBtCard"><b>Backtest</b><div class="sub">Runs the allocation model on all the daily history Binance gives (about 8 years, up to the last daily close) and shows every buy and sell on a chart, with a full report.</div><div class="row" style="margin-top:10px;gap:10px;align-items:center;flex-wrap:wrap"><label class="sub">Start amount (USD) <input type="number" id="alAmt" value="10000" min="1" step="100" inputmode="decimal" style="width:110px;margin-left:6px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></label>
-      <label class="sub">Leverage <select id="alLev" style="padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select>x</label>
-      <label class="sub">Capital used <input type="number" id="alCap" value="100" min="1" max="100" step="5" inputmode="decimal" style="width:64px" padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"> %</label></label></div><div class="row" style="margin-top:10px;gap:12px"><button class="runbtn" id="alBtRun">Run backtest</button><span class="sub" id="alBtSt"></span></div><div id="alBtCtl"></div><div id="alBtOut"></div></div>
+    <div class="card" id="alBtCard"><b>Backtest</b><div class="sub">Runs the allocation model on all the daily history Binance gives (about 8 years, up to the last daily close) and shows every buy and sell on a chart, with a full report.</div><div class="row" style="margin-top:10px;gap:10px;align-items:center;flex-wrap:wrap"><label class="sub">Start amount (USD) <input type="number" id="alAmt" value="10000" min="1" step="100" inputmode="decimal" style="width:110px;margin-left:6px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></label></div><div class="row" style="margin-top:10px;gap:12px"><button class="runbtn" id="alBtRun">Run backtest</button><span class="sub" id="alBtSt"></span></div><div id="alBtCtl"></div><div id="alBtOut"></div></div>
     <div class="card" id="proBox" hidden>
       <b>Pro engine</b>
       <div class="sub" id="proReg" style="margin-top:4px"></div>
@@ -249,6 +247,7 @@ canvas#btEq{width:100%;height:180px;display:block;margin-top:8px}
       </div>
       <div class="sub" id="cl-plan" style="margin-top:8px"></div>
       <div class="sub" id="cl-room" style="margin-top:4px"></div>
+      <div id="cl-xr" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)"></div>
     </div>
     <div class="card" id="classicCard">
       <div class="row between"><b>What counts on <span id="cfgTf">1h</span></b><span class="row" style="gap:6px"><button class="chip" id="selAll">All</button><button class="chip" id="selNone">None</button><button class="chip" id="cfgCopy">Copy to all</button></span></div>
@@ -2177,8 +2176,7 @@ async function alEnsure(){
 function edgeSignalCore(){ alRender(); alEnsure(); }
 
 /* ================= ALLOCATION BACKTEST: report and charts on the latest daily history ================= */
-function alBtX(){ const o = {lev:Math.max(1, Math.min(10, +$("alLev").value || 1)), cap:Math.max(0.01, Math.min(1, (+$("alCap").value || 100)/100))}; try { localStorage.setItem("btc_albt", JSON.stringify({alLev:$("alLev").value, alCap:$("alCap").value})); } catch(e){} return o; }
-function alBtApply(){ if (!AL.btCs) return; const R = alBtCalc(AL.btCs, alBtX()); AL.bt = R; alBtRender(R, $("alBtOut"), AL.win, btAmt("alAmt")); }
+function alBtApply(){ if (!AL.btCs) return; const R = alBtCalc(AL.btCs); AL.bt = R; alBtRender(R, $("alBtOut"), AL.win, btAmt("alAmt")); }
 async function alBtRun(){
   const btn = $("alBtRun"), st = $("alBtSt"), out = $("alBtOut"); if (btn.disabled) return; btn.disabled = true; out.innerHTML = ""; $("alBtCtl").innerHTML = ""; AL.bt = null;
   try {
@@ -2186,20 +2184,18 @@ async function alBtRun(){
     const a = await fetchHist("1d", 3000); if (a.length && (a[a.length-1].time + 86400)*1000 > Date.now()) a.pop();
     if (a.length < 400) throw new Error("not enough history");
     st.textContent = "Testing…"; await new Promise(r => setTimeout(r, 30));
-    AL.btCs = a; const R = alBtCalc(a, alBtX()); AL.bt = R; const redraw = w => { AL.win = {a:w.a, b:w.b}; alBtRender(R, out, AL.win, btAmt("alAmt")); };
+    AL.btCs = a; const R = alBtCalc(a); AL.bt = R; const redraw = w => { AL.win = {a:w.a, b:w.b}; alBtRender(R, out, AL.win, btAmt("alAmt")); };
     const w = btCtl($("alBtCtl"), "alW", R.first - 1, R.n - 1, 86400, i => a[i].time, null, redraw); redraw(w);
     st.textContent = "Data up to the daily close of " + fmtDT(a[a.length-1].time).replace(/ \d\d:\d\d$/, "") + ".";
   } catch(e){ st.textContent = "Could not run: " + (e && e.message || e); }
   btn.disabled = false;
 }
-function alBtCalc(cs, XL){
-  const LEV = Math.max(1, Math.min(10, XL && XL.lev || 1)), CAP = Math.max(0.01, Math.min(1, XL && XL.cap || 1)), liqs = [];
+function alBtCalc(cs){
   const S = alSeries(cs), c = S.c, n = S.n, w = S.w, first = AL.mas[AL.mas.length-1], COST = 0.0009;
   const eq = new Array(n).fill(null), hd = new Array(n).fill(null); eq[first-1] = 1; hd[first-1] = 1;
-  const marks = [], cycles = [], yrs = {}; let prev = 0, cyc = null, inMkt = 0, pe = 0, pex = 0, lock = false;
+  const marks = [], cycles = [], yrs = {}; let prev = 0, cyc = null, inMkt = 0, pex = 0;
   for (let i = first; i < n; i++){
-    const e = w[i-1], r = c[i]/c[i-1] - 1; if (e === 0) lock = false; const ee = lock ? 0 : e, ex = ee*CAP*LEV; if (ex > pex + 1e-12) pe = pex > 0 ? (pe*pex + c[i-1]*(ex - pex))/ex : c[i-1]; let x = ex*r - Math.abs(ex - pex)*COST;
-    if (ex > 0 && LEV > 1 && cs[i].low <= pe*(1 - (1/LEV - 0.005))){ x = -ee*CAP - Math.abs(ex - pex)*COST; lock = true; liqs.push(i); pex = 0; } else pex = ex;
+    const e = w[i-1], r = c[i]/c[i-1] - 1; let x = e*r - Math.abs(e - pex)*COST; pex = e;
     x = Math.max(x, -0.999); const y = new Date(cs[i].time*1000).getUTCFullYear(), startEq = eq[i-1];
     eq[i] = startEq*(1 + x); hd[i] = hd[i-1]*(1 + r); if (e > 0) inMkt++;
     const Y = yrs[y] || (yrs[y] = {s:1, h:1}); Y.s *= 1 + x; Y.h *= 1 + r;
@@ -2212,7 +2208,7 @@ function alBtCalc(cs, XL){
   if (cyc) cycles.push({i0:cyc.i0, i1:n-1, px0:cyc.px0, px1:c[n-1], ret:eq[n-1]/cyc.eq0 - 1, peak:cyc.peak, open:true});
   const dd = a => { let pk = 0, m = 0; for (let i = first-1; i < n; i++){ pk = Math.max(pk, a[i]); m = Math.max(m, 1 - a[i]/pk); } return m; }, years = (cs[n-1].time - cs[first-1].time)/31557600;
   const wins = cycles.filter(t => t.ret > 0), loss = cycles.filter(t => t.ret <= 0), avg = a => a.length ? a.reduce((s, t) => s + t.ret, 0)/a.length : 0;
-  return {lev:LEV, cap:CAP, liqs, cs, c, n, w, S, first, eq, hd, marks, cycles, yrs, years, ret:eq[n-1] - 1, hret:hd[n-1] - 1, cagr:Math.pow(eq[n-1], 1/years) - 1, hcagr:Math.pow(hd[n-1], 1/years) - 1, dd:dd(eq), hdd:dd(hd),
+  return {cs, c, n, w, S, first, eq, hd, marks, cycles, yrs, years, ret:eq[n-1] - 1, hret:hd[n-1] - 1, cagr:Math.pow(eq[n-1], 1/years) - 1, hcagr:Math.pow(hd[n-1], 1/years) - 1, dd:dd(eq), hdd:dd(hd),
     winRate:cycles.length ? wins.length/cycles.length : 0, avgWin:avg(wins), avgLoss:avg(loss), best:cycles.reduce((m, t) => Math.max(m, t.ret), -1), worst:cycles.reduce((m, t) => Math.min(m, t.ret), 1), inMkt:inMkt/(n - first), cost:COST};
 }
 function alCv(id, h){ const cv = $(id), w = Math.max(280, cv.parentNode.clientWidth || 340), dpr = window.devicePixelRatio || 1; cv.style.width = w + "px"; cv.style.height = h + "px"; cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); return {g, w, h}; }
@@ -2249,12 +2245,12 @@ function alBtRender(R, out, win, amt){
   const years = (cs[t1].time - cs[t0].time)/31557600, ret = E[t1]/amt - 1, hret = H[t1]/amt - 1, cagr = Math.pow(1 + ret, 1/years) - 1, hcagr = Math.pow(1 + hret, 1/years) - 1;
   const ddf = A => { let pk = 0, m = 0; for (let i = t0; i <= t1; i++){ pk = Math.max(pk, A[i]); m = Math.max(m, 1 - A[i]/pk); } return m; }, dd = ddf(E), hdd = ddf(H);
   const cyc = R.cycles.filter(t => t.i0 >= t0 && t.i0 <= t1), marks = R.marks.filter(m => m.i >= t0 && m.i <= t1), wins = cyc.filter(t => t.ret > 0), loss = cyc.filter(t => t.ret <= 0), avg = a => a.length ? a.reduce((x, t) => x + t.ret, 0)/a.length : 0;
-  let inM = 0; for (let i = t0 + 1; i <= t1; i++) if (R.w[i-1] > 0) inM++; const liqs = (R.liqs || []).filter(q => q >= t0 && q <= t1), liqN = liqs.length;
+  let inM = 0; for (let i = t0 + 1; i <= t1; i++) if (R.w[i-1] > 0) inM++;
   const yrs = {}; for (let i = t0 + 1; i <= t1; i++){ const y = new Date(cs[i].time*1000).getUTCFullYear(), q = yrs[y] || (yrs[y] = {s:1, h:1}); q.s *= R.eq[i]/R.eq[i-1]; q.h *= R.hd[i]/R.hd[i-1]; }
   const yrRows = Object.keys(yrs).sort().map(y => { const q = yrs[y], s_ = q.s - 1, h_ = q.h - 1; return `<li><span>${y}<small>Holding BTC ${sg(h_)}</small></span><b class="${s_ >= h_ ? "buy" : "neu"}">${sg(s_)}</b></li>`; }).join("");
   const trRows = cyc.slice().reverse().map(t => `<tr><td>${esc(dt(t.i0))}</td><td>${fmt(t.px0, 0)}</td><td>${t.open || t.i1 > t1 ? "open" : esc(dt(t.i1))}</td><td>${t.open || t.i1 > t1 ? "now " + fmt(cs[t1].close, 0) : fmt(t.px1, 0)}</td><td>${Math.round(t.peak*100)}%</td><td class="${t.ret > 0 ? "buy" : "sell"}">${sg(t.ret, 1)}</td></tr>`).join("");
-  out.innerHTML = `<div class="grid" style="margin-top:10px"><div><span>Model ends with</span><b class="${E[t1] >= H[t1] ? "buy" : ""}">${btUsd(E[t1])}</b></div><div><span>Holding BTC ends with</span><b>${btUsd(H[t1])}</b></div><div><span>Model profit</span><b class="${E[t1] >= amt ? "buy" : "sell"}">${btUsd(E[t1] - amt)}</b></div><div><span>Model, total</span><b>${sg(ret)}</b></div><div><span>Holding, total</span><b>${sg(hret)}</b></div><div><span>Holding profit</span><b>${btUsd(H[t1] - amt)}</b></div><div><span>Model per year</span><b>${pct(cagr)}</b></div><div><span>Model worst drop</span><b>${pct(dd)}</b></div><div><span>Holding worst drop</span><b>${pct(hdd)}</b></div>${R.lev > 1 ? `<div><span>Liquidations</span><b class="${liqN ? "sell" : "buy"}">${liqN}</b></div>` : ""}</div>
-    <div class="sub" style="margin-top:8px">Starting with ${btUsd(amt)}. ${years.toFixed(1)} years, from ${esc(dt(t0))} to ${esc(dt(t1))}. Holding BTC made ${pct(hcagr)} per year. Fee and slippage ${(R.cost*100).toFixed(2)}% on every buy and sell. ${R.lev > 1 ? `Leverage ${R.lev}x on ${pct(R.cap)} of the account (full signal = position of ${(R.lev*R.cap).toFixed(1)} times that capital). Liquidation level = ${pct(1/R.lev - 0.005, 1)} below the average entry price of the open position, judged on the daily low; after a liquidation the model stays in cash until its next fresh buy.` : (R.cap < 1 ? `Only ${pct(R.cap)} of the account is invested, the rest stays in cash.` : "No leverage.")} ${cyc.length} holding periods (first buy to back in cash), ${cyc.length ? pct(wins.length/cyc.length) : "0%"} of them made money, the average winner ${sg(avg(wins), 1)} and the average loser ${sg(avg(loss), 1)}. In BTC ${pct(inM/Math.max(1, t1 - t0))} of the days, ${marks.length} buys and sells in the period. Report dates start after the model's 150 day warm-up.</div>
+  out.innerHTML = `<div class="grid" style="margin-top:10px"><div><span>Model ends with</span><b class="${E[t1] >= H[t1] ? "buy" : ""}">${btUsd(E[t1])}</b></div><div><span>Holding BTC ends with</span><b>${btUsd(H[t1])}</b></div><div><span>Model profit</span><b class="${E[t1] >= amt ? "buy" : "sell"}">${btUsd(E[t1] - amt)}</b></div><div><span>Model, total</span><b>${sg(ret)}</b></div><div><span>Holding, total</span><b>${sg(hret)}</b></div><div><span>Holding profit</span><b>${btUsd(H[t1] - amt)}</b></div><div><span>Model per year</span><b>${pct(cagr)}</b></div><div><span>Model worst drop</span><b>${pct(dd)}</b></div><div><span>Holding worst drop</span><b>${pct(hdd)}</b></div></div>
+    <div class="sub" style="margin-top:8px">Starting with ${btUsd(amt)}. ${years.toFixed(1)} years, from ${esc(dt(t0))} to ${esc(dt(t1))}. Holding BTC made ${pct(hcagr)} per year. Fee and slippage ${(R.cost*100).toFixed(2)}% on every buy and sell.  ${cyc.length} holding periods (first buy to back in cash), ${cyc.length ? pct(wins.length/cyc.length) : "0%"} of them made money, the average winner ${sg(avg(wins), 1)} and the average loser ${sg(avg(loss), 1)}. In BTC ${pct(inM/Math.max(1, t1 - t0))} of the days, ${marks.length} buys and sells in the period. Report dates start after the model's 150 day warm-up.</div>
     <div class="lbl" style="margin-top:12px">Price (log scale), green background = holding BTC, ▲ buy, ▼ sell</div><div style="position:relative"><canvas id="alCv1"></canvas></div><div class="sub" id="alRead" style="min-height:18px">Touch the chart to read a day.</div>
     <div class="lbl" style="margin-top:8px">Your money in dollars: model vs holding BTC (log scale)</div><div><canvas id="alCv2"></canvas></div>
     <div class="lbl" style="margin-top:12px">Year by year</div><ul class="r">${yrRows}</ul>
@@ -2267,7 +2263,6 @@ function alBtRender(R, out, win, amt){
   g.strokeStyle = FG; g.lineWidth = 1.2; g.beginPath(); for (let i = t0; i <= t1; i++){ const x = A.X(i), y = A.Y(cs[i].close); i === t0 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke();
   const m100 = R.S.M[1]; g.strokeStyle = ACC; g.lineWidth = 1; g.globalAlpha = 0.8; g.beginPath(); let st0 = false; for (let i = t0; i <= t1; i++){ const m = m100[i]; if (m == null) continue; const x = A.X(i), y = A.Y(m); st0 ? g.lineTo(x, y) : (g.moveTo(x, y), st0 = true); } g.stroke(); g.globalAlpha = 1;
   marks.forEach(m => { const x = A.X(m.i), y = A.Y(m.px), sz = 3.2; g.fillStyle = m.d > 0 ? UPc : DNc; g.beginPath(); if (m.d > 0){ g.moveTo(x, y + 1); g.lineTo(x - sz, y + 1 + sz*1.7); g.lineTo(x + sz, y + 1 + sz*1.7); } else { g.moveTo(x, y - 1); g.lineTo(x - sz, y - 1 - sz*1.7); g.lineTo(x + sz, y - 1 - sz*1.7); } g.closePath(); g.fill(); });
-  liqs.forEach(q => { g.fillStyle = "#ff00aa"; g.beginPath(); g.arc(A.X(q), A.Y(cs[q].low), 4, 0, 6.3); g.fill(); });
   const c2 = alCv("alCv2", 170), g2 = c2.g; let lo2 = Infinity, hi2 = 0; for (let i = t0; i <= t1; i++){ lo2 = Math.max(1e-9, Math.min(lo2, E[i], H[i])); hi2 = Math.max(hi2, E[i], H[i]); } lo2 *= 0.9; hi2 *= 1.1;
   const B = alAxes(g2, c2.w, c2.h, pad, lo2, hi2, t0, t1, cs, btUsdK);
   [[H, "#7d8b99"], [E, ACC]].forEach(([arr, col]) => { g2.strokeStyle = col; g2.lineWidth = 1.6; g2.beginPath(); for (let i = t0; i <= t1; i++){ const x = B.X(i), y = B.Y(arr[i]); i === t0 ? g2.moveTo(x, y) : g2.lineTo(x, y); } g2.stroke(); });
@@ -3003,6 +2998,17 @@ const CLS_TFS = ["15m", "1h", "4h"];
 function clTfUI(){ [...$("trdTfs").children].forEach(b => b.classList.toggle("on", b.dataset.tf === TRD.tf)); }
 function trEnter(){ TRD.tf = CLS_TFS.includes(S.tf) ? S.tf : "1h"; clTfUI(); if (S.tf !== TRD.tf && window.UI && window.UI.setTF) window.UI.setTF(TRD.tf); else clsCompute(); }
 function trSetTf(tf){ if (!CLS_TFS.includes(tf)) return; TRD.tf = tf; try { localStorage.setItem("btc_trtf", tf); } catch(e){} $("trdBtOut").innerHTML = ""; $("trdBtSt").textContent = ""; $("trdBtCtl").innerHTML = ""; TRD.bt = null; TRD.win = null; clTfUI(); if (S.tf !== tf && window.UI && window.UI.setTF) window.UI.setTF(tf); else clsCompute(); }
+/* expected range: how wide the next candles typically are, measured in ATR on BTC history (2018 to 2026). It says how big a move to expect, not which way. */
+const XR = {"15m":{n:8, h:"2 hours", k:3.2, kq:3.33, p:[[1,55],[1.5,38.5],[2,27],[3,13]]}, "1h":{n:6, h:"6 hours", k:2.65, kq:2.86, p:[[1,47],[1.5,30.5],[2,20],[3,9.5]]},
+  "4h":{n:6, h:"24 hours", k:2.65, kq:3.0, p:[[1,48],[1.5,31.5],[2,20.5],[3,9.5]]}, "1d":{n:3, h:"3 days", k:1.85, kq:null, p:[[1,32.5],[1.5,17],[2,9.5],[3,3.5]]}};
+function xrProb(tab, k){ if (k <= 0) return 100; if (k < 1) return 100 - (100 - tab[0][1])*k; for (let j = 1; j < tab.length; j++) if (k <= tab[j][0]){ const [x0, y0] = tab[j-1], [x1, y1] = tab[j]; return y0 + (y1 - y0)*(k - x0)/(x1 - x0); } return tab[tab.length-1][1]*Math.pow(3/k, 2.5); }
+function clsRange(a, e, sl){
+  const box = $("cl-xr"), X = XR[S.tf]; if (!box) return; if (!X || !a || !(e > 0)){ box.innerHTML = ""; return; }
+  let sq = false; try { const i = S.candles.length - 2, B = S.I.bb, w = j => (B.up[j] - B.lo[j])/B.mid[j], cur = w(i); let lo = 0, cnt = 0; for (let j = i - 250; j < i; j++){ if (j < 0 || B.mid[j] == null || B.up[j] == null) continue; cnt++; if (w(j) <= cur) lo++; } sq = cnt > 150 && lo/cnt <= 0.2; } catch(x){}
+  const k = sq && X.kq ? X.kq : X.k, sw = k*a, st = Math.abs(e - sl)/a, pr = xrProb(X.p, st), pct = v => v >= 9.5 ? Math.round(v) + "%" : v.toFixed(1) + "%";
+  box.innerHTML = `<b style="font-size:13px">Expected swing, next ${X.h}</b><div class="sub" style="margin-top:4px">About <b style="color:var(--fg)">$${fmt(sw, 0)}</b> from the lowest to the highest point (${(sw/e*100).toFixed(1)}% of price), which is ${k.toFixed(1)} x ATR. That is the typical size of the next ${X.n} candles. It does not say which way price goes.${sq ? " Bollinger bands are unusually tight, and after a squeeze the next move has usually been somewhat bigger than normal." : ""}</div>`
+    + `<div class="sub" style="margin-top:6px">Your stop is ${st.toFixed(1)} x ATR away (${fmt(Math.abs(e - sl), 0)}). In the same ${X.h}, price moved that far against a position in about <b style="color:var(--fg)">${pct(pr)}</b> of cases in past data, even when the trade idea was right. ${pr >= 35 ? "That is a lot of noise for a stop this close." : pr <= 12 ? "A stop this wide is rarely hit by noise alone." : ""}</div>`;
+}
 function clsCompute(){
   if (S.candles.length < 20 || !$("cl-main")) return;
   const F = evalFactors(); S.factors = F; const n = S.candles.length, i = n-2, I = S.I, {sc, max} = scoreFrom(F);
@@ -3018,6 +3024,7 @@ function clsCompute(){
   const ref = plan ? (plan.dir === "BUY" ? plan.hi : plan.lo) : e, base = plan ? plan.c0 : e;
   $("cl-entry").textContent = plan ? `${fmt(plan.lo, 0)} to ${fmt(plan.hi, 0)}` : fmt(e, 0); $("cl-sl").textContent = fmt(sl, 0); $("cl-t1").textContent = fmt(t1, 0); $("cl-t2").textContent = fmt(t2, 0);
   $("cl-rr").textContent = "1 : " + (Math.abs(t1-ref)/Math.abs(ref-sl)).toFixed(1) + " / " + (Math.abs(t2-ref)/Math.abs(ref-sl)).toFixed(1); $("cl-atr").textContent = fmt(a, 0);
+  clsRange(a, e, sl);
   const pl = $("cl-plan");
   if (plan){ const st = planStatus(plan, e); pl.innerHTML = `Plan fixed from the ${esc(fmtDT(plan.ct))} candle${plan.via ? ", pullback level " + esc(plan.via) : ""}. Risk/reward is measured from the ${plan.dir === "BUY" ? "top" : "bottom"} of the range.<br><b style="color:${st.c}">${esc(st.t)}</b>`; }
   else pl.textContent = "";
@@ -3784,7 +3791,7 @@ function initBT(){
   $("btWait").onchange = e => { BT.wait = e.target.checked; btSave(); };
   $("btCost").onchange = e => { const v = parseFloat(e.target.value); BT.cost = Number.isFinite(v) && v >= 0 ? Math.min(v, 5) : 0.075; e.target.value = BT.cost; btSave(); };
   $("btRisk").onchange = e => { const v = parseFloat(e.target.value); BT.risk = Number.isFinite(v) && v > 0 ? Math.min(v, 100) : 1; e.target.value = BT.risk; btSave(); };
-  $("btRun").onclick = runBT; $("alBtRun").onclick = alBtRun; try { const q = JSON.parse(localStorage.getItem("btc_albt") || "null"); if (q) for (const k in q) if ($(k)) $(k).value = q[k]; } catch(e){} $("alLev").onchange = $("alCap").onchange = alBtApply; btInitAmt("alAmt"); $("alAmt").onchange = () => { $("trdAmt").value = $("alAmt").value; if (AL.bt) alBtRender(AL.bt, $("alBtOut"), AL.win, btAmt("alAmt")); }; initLab();
+  $("btRun").onclick = runBT; $("alBtRun").onclick = alBtRun; btInitAmt("alAmt"); $("alAmt").onchange = () => { $("trdAmt").value = $("alAmt").value; if (AL.bt) alBtRender(AL.bt, $("alBtOut"), AL.win, btAmt("alAmt")); }; initLab();
   window.addEventListener("resize", () => { if (BT.res && $("t-bt").classList.contains("on")) drawBTEq(); });
   syncBT();
 }
